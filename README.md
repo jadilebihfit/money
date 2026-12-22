@@ -9,7 +9,7 @@ Aplikasi keuangan dengan empat bagian: **Utama**, **Pribadi**, **Bisnis**, dan *
 - Pindah dana antarbagian cukup dicatat sekali, sisi lainnya ikut tercatat, berubah, dan terhapus.
 - **Bisnis**: laba bersih, omzet, biaya, margin, laporan laba rugi, utang piutang.
 - **Pribadi**: isi dompet, anggaran per kategori, pengeluaran terbesar, utang piutang.
-- Dikunci password, bisa dibuka dari HP dan PC, ada cadangan harian otomatis.
+- Dikunci kode akses, bisa dibuka dari HP dan PC, ada cadangan harian otomatis.
 
 ## Aplikasi Android
 
@@ -31,7 +31,7 @@ Butuh Node 18+, tanpa `npm install`.
 npm start
 ```
 
-Buka http://localhost:4326 lalu bikin password.
+Buka http://localhost:4326 lalu bikin kode akses.
 
 ### Di NAS Synology
 
@@ -43,7 +43,7 @@ Jalankan di satu tempat saja (NAS **atau** PC), karena keduanya memakai folder `
 
 Semua catatan ada di `data/`, yang **tidak ikut ke repo** ini. Cadangan harian ada di `data/cadangan/` (30 hari terakhir).
 
-Lupa password: hapus `data/akun.json`, lalu buka aplikasi dan bikin password baru. Catatan tetap aman.
+Lupa kode akses di browser: hapus `data/akun.json`, lalu buka lagi dan bikin baru. Kode di HP terpisah dan tidak bisa direset tanpa memasang ulang aplikasi, jadi sinkronkan ke NAS atau simpan cadangan. Catatan tetap aman.
 
 Jangan buka port 4326 langsung ke internet tanpa HTTPS.
 

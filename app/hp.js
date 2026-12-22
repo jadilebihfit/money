@@ -69,6 +69,25 @@ if (window.MoneyAndroid) window.buatHP = ({ aman, ubahDb, segarkan }) => {
   // Key dienkripsi Android Keystore, cuma ada di HP ini: tidak ikut ke NAS dan tidak ikut cadangan.
   let kunci = JSON.parse(N.rahasiaBaca() || '{}');
   const simpanKunci = baru => { if (!N.rahasiaTulis(JSON.stringify(baru))) throw new Error('Gagal menyimpan key di HP'); kunci = baru; };
+  // ---------- kode akses ----------
+  // Yang disimpan cuma hasil acakannya (PBKDF2), di berkas yang sama-sama dienkripsi Keystore.
+  const heks = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  async function acak(kode, garam) {
+    const e = new TextEncoder(), k = await crypto.subtle.importKey('raw', e.encode(kode), 'PBKDF2', false, ['deriveBits']);
+    return heks(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: e.encode(garam), iterations: 200000 }, k, 256));
+  }
+  const kode = {
+    ada: () => !!kunci._kode,
+    async simpan(k) { const garam = heks(crypto.getRandomValues(new Uint8Array(16))); simpanKunci({ ...kunci, _kode: { garam, hash: await acak(k, garam), salah: 0, sampai: 0 } }); },
+    // '' = benar, selain itu pesan salahnya
+    async cek(k) {
+      const a = kunci._kode, tunggu = Math.ceil((a.sampai - Date.now()) / 1000);
+      if (tunggu > 0) return `Terlalu banyak salah. Coba lagi ${tunggu} detik lagi.`;
+      const benar = await acak(k, a.garam) === a.hash, salah = benar ? 0 : a.salah + 1;
+      if (salah || a.salah) simpanKunci({ ...kunci, _kode: { ...a, salah, sampai: salah >= 5 ? Date.now() + Math.min(3600, 30 * 2 ** (salah - 5)) * 1000 : 0 } });
+      return benar ? '' : 'Kode salah';
+    },
+  };
   const status = {};
   const mintaBursa = (url, header) => new Promise(ok => { const id = ++no; tunggu.set(id, ok); N.ambil(id, url, JSON.stringify(header)); });
   const hariIni = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -90,7 +109,7 @@ if (window.MoneyAndroid) window.buatHP = ({ aman, ubahDb, segarkan }) => {
     } catch (e) { status[j] = { sibuk: false, pesan: e.message, gagal: true }; }
     segarkan();
   }
-  const tarikSemua = () => Promise.all(Object.keys(kunci).map(tarik));
+  const tarikSemua = () => Promise.all(Object.keys(Bursa.NAMA).map(tarik));
 
   return {
     async api(p, badan) {
@@ -126,6 +145,7 @@ if (window.MoneyAndroid) window.buatHP = ({ aman, ubahDb, segarkan }) => {
       if (gagal) throw new Error(gagal);
     },
     putus() { simpanHP({ ...S, nas: null, antrian: [] }); pesan = ''; segarkan(); },
+    kode,
     sinkron,
     tarikSemua,
     bursa: () => Object.keys(Bursa.NAMA).map(id => ({ id, nama: Bursa.NAMA[id], ada: !!kunci[id], ...status[id] })),
@@ -155,6 +175,7 @@ if (window.MoneyAndroid) window.buatHP = ({ aman, ubahDb, segarkan }) => {
       return `<div class="atur"><section class="kotak"><h2>Exchange kripto</h2><p>Saldo dan untung rugi dibaca otomatis tiap app dibuka. Bikin API key di exchange dengan izin baca aja.</p>${this.bursa().map(b => `<div class="barbur"><span><b>${b.nama}</b><span class="kecil ${b.gagal ? 'lewat' : 'redup'}">${b.pesan ? aman(b.pesan) : b.ada ? 'Tersambung' : 'Belum disambungkan'}</span></span>${b.ada ? `<button class="tb" data-a="bursa" data-id="${b.id}">Ganti key</button><button class="tb bahaya" data-a="putusBursa" data-id="${b.id}">Putuskan</button>` : `<button class="tb" data-a="bursa" data-id="${b.id}">Sambungkan</button>`}</div>`).join('')}</section><section class="kotak"><h2>Sinkron ke NAS</h2><p>${status}</p><div class="kaki">${S.nas
         ? '<button class="tb" data-a="sinkron">Sinkron sekarang</button><button class="tb" data-a="sambung">Sambungkan ulang</button><button class="tb bahaya" data-a="putus">Putuskan</button>'
         : '<button class="tb" data-a="sambung">Sambungkan ke NAS</button>'}</div></section>
+        <section class="kotak"><h2>Kode akses</h2><p>Diminta tiap aplikasi dibuka atau ditinggal lebih dari 1 menit.</p><button class="tb" data-a="gantiKode">Ganti kode</button></section>
         <section class="kotak"><h2>Cadangan data</h2><p>Catatan disimpan di HP ini dan ikut hilang kalau aplikasinya dihapus. Simpan cadangan sebelum ganti HP.</p><div class="kaki"><button class="tb" data-a="cadangan">Simpan cadangan</button><button class="tb" data-a="pulihkan">Pulihkan dari file</button></div><input type="file" id="berkas" hidden></section></div>`;
     },
   };

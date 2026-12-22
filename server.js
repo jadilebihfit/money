@@ -60,7 +60,7 @@ function bukaSesi(akun, res) {
   res.setHeader('Set-Cookie', `money=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${UMUR / 1000}`);
 }
 const passwordBaru = v => {
-  if (typeof v !== 'string' || v.length < 6 || v.length > 200) throw new Salah('Password minimal 6 karakter');
+  if (typeof v !== 'string' || v.length < 5 || v.length > 200) throw new Salah('Kode akses minimal 5 karakter');
   return v;
 };
 
@@ -100,7 +100,7 @@ async function api(req, res, rute) {
     if (!crypto.timingSafeEqual(Buffer.from(h, 'hex'), Buffer.from(a.hash, 'hex'))) {
       const lama = g && Date.now() < g.sampai ? g.n : 0;
       gagalLogin.set(ip, { n: lama + 1, sampai: Date.now() + 5 * 60e3 });
-      throw new Salah('Password salah', 401);
+      throw new Salah('Kode akses salah', 401);
     }
     gagalLogin.delete(ip);
     bukaSesi(baca(F_AKUN, a), res);

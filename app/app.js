@@ -38,6 +38,7 @@ const HALAMAN = {
   investasi: [['ringkasan', 'Aset'], ['masuk', 'Pemasukan'], ['keluar', 'Pengeluaran'], ['transaksi', 'Transaksi'], ['atur', 'Pengaturan']],
 };
 const IK = {
+  dompet: '<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3M4 7.5V17a2.5 2.5 0 0 0 2.5 2.500H20V8H6.500M16 14h.01"/>', toko: '<path d="M4 10v9h16v-9M3 10l2-5h14l2 5zM10 19v-5h4v5"/>', tren: '<path d="m4 16 5-5 4 4 7-8M15 7h5v5"/>', jam: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.500V12l3 2"/>', hapus: '<path d="M9 6h11v12H9l-6-6zM12.5 9.500l5 5M17.5 9.500l-5 5"/>',
   lagi: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
   ringkasan: '<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z"/>',
   transaksi: '<path d="M7 4v16M7 4 3 8M7 4l4 4M17 20V4M17 20l4-4M17 20l-4-4"/>',
@@ -68,7 +69,7 @@ const geser = (b, n) => { const d = keTgl(b); d.setMonth(d.getMonth() + n); retu
 
 // ---------- keadaan ----------
 const ingat = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
-let db = null;
+let db = null, terkunci = false;
 let mode = NAMA[ingat('money.mode')] ? ingat('money.mode') : 'utama';
 let halaman = 'ringkasan', bulan = hariIni().slice(0, 7), cari = '', saring = '';
 
@@ -85,8 +86,8 @@ async function api(p, badan) {
   }
   return j;
 }
-const HP = window.buatHP ? window.buatHP({ aman, ubahDb: baru => { db = baru; if (!dlg.open) gambar(); }, segarkan: () => { if ((halaman === 'atur' || (mode === 'investasi' && halaman === 'ringkasan')) && !dlg.open) gambar(); } }) : null;
-const ubah = async ops => { db = await api('ubah', { ops }); gambar(); };
+const HP = window.buatHP ? window.buatHP({ aman, ubahDb: baru => { if (terkunci || !db) return; db = baru; if (!dlg.open) gambar(); }, segarkan: () => { if ((halaman === 'atur' || (mode === 'investasi' && halaman === 'ringkasan')) && !dlg.open) gambar(); } }) : null;
+const ubah = async ops => { const baru = await api('ubah', { ops }); if (terkunci) return; db = baru; gambar(); };
 
 // ---------- hitungan ----------
 let gab = null;
@@ -162,7 +163,7 @@ function banding(kini, lalu) {
   return s === 0 ? 'Sama dengan bulan lalu' : `${s > 0 ? '▲ Naik' : '▼ Turun'} ${rp(Math.abs(s))} dari bulan lalu`;
 }
 // Lebar gambar grafik mengikuti lebar kotaknya, supaya ukuran tulisannya tetap sama.
-const lebarGrafik = setengah => innerWidth < 600 ? 380 : innerWidth <= 1000 ? 760 : setengah ? (mode === 'pribadi' ? 420 : 500) : (mode === 'pribadi' ? 860 : 680);
+const lebarGrafik = setengah => innerWidth < 600 ? 380 : innerWidth <= 1000 ? 760 : setengah ? 500 : mode === 'pribadi' ? 1000 : 680;
 function langkahRapi(maks) {
   const kasar = maks / 4, p = 10 ** Math.floor(Math.log10(kasar));
   return [1, 2, 2.5, 5, 10].map(x => x * p).find(x => x >= kasar);
@@ -279,20 +280,28 @@ function barisUtang(u) {
 
 // ---------- halaman ----------
 const naikTurun = (n, dasar) => `<span class="${n < 0 ? 'turun' : 'naik'}">${n < 0 ? '▼' : '▲'} ${rp(Math.abs(Math.round(n)))}${dasar > 0 ? ` (${persen(Math.abs(n) / dasar)})` : ''}</span>`;
+// Kartu besar: label, angka, keterangan, dan batang kecil 6 bulan (batang terakhir = bulan dipilih).
+const mini = (l, ket) => { const m = Math.max(...l, 0); return m > 0 ? `<div class="mini" aria-hidden="true"><div>${l.map(n => `<i style="height:${Math.max(7, Math.max(0, n) / m * 100)}%"></i>`).join('')}</div>${ket}</div>` : ''; };
+const enam = f => Array.from({ length: 6 }, (_, i) => f(geser(bulan, i - 5)));
+const hero = (label, n, ket, kanan = '', bawah = '') => `<section class="hero"><p class="redup">${label}</p><p class="raksasa angka ${n < 0 ? 'min' : ''}">${rp(n)}</p><div class="bawah"><div class="redup kecil">${ket}</div>${kanan}</div>${bawah}</section>`;
+const ubin = (ikon, label, nilai, pil = '', warna = '', aksi = '') => { const t = aksi ? 'button' : 'div'; return `<${t} class="ubin" ${aksi} ${warna ? `style="--w:var(${warna})"` : ''}><span class="atas">${ik(ikon)}${pil && (pil.startsWith('<') ? pil : `<span class="pil">${pil}</span>`)}</span><span class="redup kecil">${label}</span><b class="angka ${nilai.length > 13 ? 'pj' : ''} ${nilai[0] === '−' ? 'min' : ''}">${nilai}</b></${t}>`; };
+const pilPersen = (n, dasar, ket = '') => dasar > 0 ? `<span class="pil ${n < 0 ? 'turun' : 'naik'}">${n < 0 ? '▼' : '▲'} ${persen(Math.abs(n) / dasar)}${ket}</span>` : '';
+const cincin = p => { const x = Math.max(0, Math.min(1, p)), K = 2 * Math.PI * 17; return `<svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="17" fill="none" stroke="#3a4150" stroke-width="4"/><circle cx="21" cy="21" r="17" fill="none" stroke="var(--aksen)" stroke-width="4" stroke-linecap="round" stroke-dasharray="${x * K} ${K}" transform="rotate(-90 21 21)" ${x ? '' : 'opacity="0"'}/><text x="21" y="24.5" text-anchor="middle">${Math.round(p * 100)}%</text></svg>`; };
 const jumlahKoin = n => new Intl.NumberFormat('id-ID', { maximumFractionDigits: 8 }).format(n);
 const hargaBeli = k => k.manual ?? k.rata;
 const H = {
   utama() {
     const b = { pribadi: saldo('pribadi'), bisnis: saldo('bisnis'), investasi: saldo('investasi') }, total = b.pribadi + b.bisnis + b.investasi, k = hitung(bulan);
     const positif = Object.values(b).reduce((a, n) => a + Math.max(0, n), 0), a = db.investasi.aset, ubahHari = a.reduce((s, x) => s + nilaiAset(x) - nilaiAset(x, 'harga24'), 0), dulu = a.reduce((s, x) => s + nilaiAset(x, 'harga24'), 0);
-    const warna = { pribadi: '--masuk', bisnis: '--keluar', investasi: '--invest' };
-    const petak = (m, judul, ket) => `<button class="bagian" data-a="mode" data-m="${m}"><span class="redup"><i style="background:var(${warna[m]})"></i>${judul}</span><b class="angka ${b[m] < 0 ? 'min' : ''}">${rp(b[m])}</b><span class="kecil redup">${ket}</span></button>`;
-    const wadah = m => saldoDompet(m).filter(x => x[1]).map(x => aman(x[0])).slice(0, 3).join(', ');
-    return kepala('Dashboard utama', pilihBulan() + tbUtama) + `<div class="petak">
-      <section class="kotak p12"><p class="redup">Total semua saldo</p><p class="raksasa angka ${total < 0 ? 'min' : ''}">${rp(total)}</p>
-        <div class="belah" aria-hidden="true">${positif ? Object.keys(b).filter(m => b[m] > 0).map(m => `<i style="flex:${b[m] / positif};background:var(${warna[m]})"></i>`).join('') : ''}</div>
-        <div class="tiga">${petak('pribadi', 'Saldo rekening', wadah('pribadi') || 'Belum ada catatan')}${petak('bisnis', 'Saldo bisnis', wadah('bisnis') || 'Belum ada catatan')}${petak('investasi', 'Saldo investasi', dulu ? naikTurun(ubahHari, dulu) + ' 24 jam' : wadah('investasi') || 'Belum disambungkan')}</div></section>
-      <section class="kotak p12 deret"><div><span class="redup kecil">Pemasukan ${namaBulan(bulan)}</span><b class="angka">${rp(k.masuk)}</b></div><div><span class="redup kecil">Pengeluaran</span><b class="angka">${rp(k.keluar)}</b></div><div><span class="redup kecil">Sisa</span><b class="angka ${k.sisa < 0 ? 'min' : ''}">${rp(k.sisa)}</b></div></section>
+    const jam = new Date().getHours(), salam = jam < 11 ? 'Selamat pagi' : jam < 15 ? 'Selamat siang' : jam < 18 ? 'Selamat sore' : 'Selamat malam', warna = { pribadi: '--masuk', bisnis: '--keluar', investasi: '--invest' };
+    const aksi = (ikon, nama, a) => `<button ${a}><span>${ik(ikon)}</span>${nama}</button>`, sisi = (m, ikon, judul, pil) => ubin(ikon, judul, rp(b[m]), pil, warna[m], `data-a="mode" data-m="${m}"`);
+    return `<div class="kepala"><div class="salam"><img src="icon.svg" alt=""><div><p>${salam}</p><h1>DarDerDor Money</h1></div></div>${k.masuk ? `<div class="sisa" title="Bagian pemasukan ${namaBulan(bulan)} yang belum kepakai">${cincin(k.sisa / k.masuk)}<span>Sisa<br>pemasukan</span></div>` : ''}</div><div class="petak">
+      ${hero('Total semua saldo', total, 'Rekening, bisnis, dan investasi', mini(enam(x => hitung(x).masuk), 'Pemasukan 6 bulan'), `<div class="belah" aria-hidden="true">${positif ? Object.keys(b).filter(m => b[m] > 0).map(m => `<i style="flex:${b[m] / positif};background:var(${warna[m]})"></i>`).join('') : ''}</div><button class="tb utama" data-a="tambahTrx" title="Tombol cepat: N">Catat transaksi</button>`)}
+      <div class="ubins">${sisi('pribadi', 'dompet', 'Saldo rekening', 'Pribadi')}${sisi('bisnis', 'toko', 'Saldo bisnis', 'Bisnis')}${sisi('investasi', 'tren', 'Saldo investasi', pilPersen(ubahHari, dulu, ' 24 jam') || 'Investasi')}${ubin('jam', 'Sisa bulan ini', rp(k.sisa), namaBulan(bulan, 'short'))}</div>
+      <h2 class="judul p12">Aksi cepat</h2>
+      <div class="aksi">${aksi('masuk', 'Pemasukan', 'data-a="tambahTrx" data-j="masuk"')}${aksi('keluar', 'Pengeluaran', 'data-a="tambahTrx" data-j="keluar"')}${aksi('pindah', 'Pindah', 'data-a="tambahTrx" data-j="pindah"')}${aksi('tren', 'Investasi', 'data-a="mode" data-m="investasi"')}</div>
+      <div class="kepala p12" style="margin:10px 0 0"><h2 class="judul" style="margin:0 auto 0 0">Arus uang</h2>${pilihBulan()}</div>
+      <section class="kotak p12 btg" style="grid-template-columns:1fr 1fr"><div><span class="redup kecil">Pemasukan</span><br><b class="angka">${rp(k.masuk)}</b></div><div><span class="redup kecil">Pengeluaran</span><br><b class="angka">${rp(k.keluar)}</b></div></section>
       <section class="kotak p6">${grafik()}</section><section class="kotak p6">${grafikKas()}</section>
       <section class="kotak p7">${terbaru()}</section>
       <section class="kotak p5"><header><h2>Pengeluaran terbesar</h2></header>${batangKategori()}</section></div>`;
@@ -304,8 +313,8 @@ const H = {
     const st = HP ? HP.bursa() : [], ada = st.filter(x => x.ada), sibuk = ada.some(x => x.sibuk), baru = a.length ? new Date(Math.max(...a.map(x => x.waktu))) : null;
     const pesan = ada.filter(x => x.pesan).map(x => `<p class="kecil ${x.gagal ? 'lewat' : 'redup'}">${aman(x.nama)}: ${aman(x.pesan)}</p>`).join('');
     return kepala('Investasi', (ada.length ? `<button class="tb" data-a="tarik" ${sibuk ? 'disabled' : ''}>${sibuk ? 'Mengambil…' : 'Perbarui'}</button>` : '') + tbUtama) + `<div class="petak">
-      <section class="kotak p12 sorot"><div><p class="redup">Nilai investasi</p><p class="besar angka">${rp(s)}</p><p class="redup kecil">${baru ? 'Harga per ' + baru.toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Dari catatan sendiri'}</p>${pesan}</div>
-        <div class="deret"><div><span class="redup kecil">24 jam</span><b class="angka">${dulu ? naikTurun(kini - dulu, dulu) : '–'}</b></div><div><span class="redup kecil">Untung / rugi aset</span><b class="angka">${modal ? naikTurun(laba, modal) : '–'}</b></div><div><span class="redup kecil">Rupiah nganggur</span><b class="angka">${rp(Math.round(kas))}</b></div></div></section>
+      ${hero('Nilai investasi', s, (baru ? 'Harga per ' + baru.toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Dari catatan sendiri') + pesan)}
+      <div class="ubins">${ubin('jam', 'Perubahan 24 jam', dulu ? rp(Math.round(kini - dulu)) : '–', pilPersen(kini - dulu, dulu))}${ubin('tren', 'Untung / rugi aset', modal ? rp(Math.round(laba)) : '–', pilPersen(laba, modal))}${ubin('dompet', 'Rupiah nganggur', rp(Math.round(kas)), 'Di exchange')}${ubin('anggaran', 'Jumlah aset', String(koin.length), 'Koin')}</div>
       ${!a.length ? `<section class="kotak p12">${hampa(HP ? 'Sambungkan exchange biar saldo dan untung ruginya kebaca otomatis.' : 'Exchange disambungkan dari aplikasi Android. Hasilnya muncul di sini setelah HP sinkron.', HP ? '<button class="tb" data-a="ke" data-h="atur">Sambungkan exchange</button>' : '')}</section>` : ''}
       ${koin.length ? `<section class="kotak p12"><header><h2>Aset lu</h2></header><ul class="daftar">${koin.map(k => { const n = k.jumlah * k.harga, m = hargaBeli(k); return `<li><button class="koin" data-a="koin" data-id="${k.a.id}" data-k="${aman(k.kode)}"><span class="lambang">${aman(k.kode.slice(0, 4))}</span><span class="kiri"><b>${aman(k.kode)}</b><span class="kecil redup">${jumlahKoin(k.jumlah)} · ${aman(k.a.nama)}</span></span><span class="tengah kecil"><span class="redup">Beli ${m ? rp(Math.round(m)) : '–'}</span><span class="redup">Kini ${k.harga ? rp(Math.round(k.harga)) : 'nggak ada harga'}</span></span><span class="kanan angka"><b>${rp(Math.round(n))}</b><span class="kecil">${m ? naikTurun(n - m * k.jumlah, m * k.jumlah) : '<span class="redup">Isi harga beli</span>'}</span>${k.harga24 ? `<span class="kecil redup">24 jam ${k.harga < k.harga24 ? '−' : '+'}${persen(Math.abs(k.harga / k.harga24 - 1))}</span>` : ''}</span></button></li>`; }).join('')}</ul></section>` : ''}
       <section class="kotak p7">${grafikInvest()}</section>
@@ -314,10 +323,10 @@ const H = {
   },
   arus(jenis) {
     const l = urut(diBulan(bulan).filter(t => t.jenis === jenis)), total = l.reduce((a, t) => a + t.jumlah, 0), luar = l.filter(t => bukanLaba(t.kategori)).reduce((a, t) => a + t.jumlah, 0), nama = jenis === 'masuk' ? 'Pemasukan' : 'Pengeluaran';
-    const lalu = D().transaksi.filter(t => t.jenis === jenis && t.tanggal.startsWith(geser(bulan, -1))).reduce((a, t) => a + t.jumlah, 0), tb = `<button class="tb utama" data-a="tambahTrx" data-j="${jenis}">${ik('tambah')}Catat ${nama.toLowerCase()}</button>`;
-    return kepala(`${nama} ${NAMA[mode].toLowerCase()}`, pilihBulan() + tb) + `<div class="petak"><section class="kotak p5"><p class="redup">Total ${namaBulan(bulan)}</p><p class="besar angka" style="font-size:34px;font-weight:750;letter-spacing:-.03em">${rp(total)}</p><p class="kecil redup">${banding(total, lalu)}</p>${luar && mode !== 'investasi' ? `<p class="kecil redup" style="margin-top:8px">${rp(luar)} di antaranya modal, pinjaman, atau pindah dana, jadi nggak dihitung ${jenis === 'masuk' ? 'pendapatan' : 'biaya'}.</p>` : ''}</section>
-      <section class="kotak p7"><header><h2>Per kategori</h2></header>${batangKategori(jenis, true)}</section>
-      <section class="kotak p12">${l.length ? daftarTrx(l) : hampa(`Belum ada ${nama.toLowerCase()} di ${namaBulan(bulan)}.`)}</section></div>`;
+    const lalu = D().transaksi.filter(t => t.jenis === jenis && t.tanggal.startsWith(geser(bulan, -1))).reduce((a, t) => a + t.jumlah, 0), tb = `<button class="tb utama" data-a="tambahTrx" data-j="${jenis}">${ik('tambah')}Catat</button>`;
+    return kepala(`${nama} ${NAMA[mode].toLowerCase()}`, pilihBulan() + tb) + `<div class="petak">${hero('Total ' + namaBulan(bulan), total, banding(total, lalu) + (luar && mode !== 'investasi' ? `<br>${rp(luar)} di antaranya modal, pinjaman, atau pindah dana, jadi nggak dihitung ${jenis === 'masuk' ? 'pendapatan' : 'biaya'}.` : ''), mini(enam(b => D().transaksi.reduce((a, t) => a + (t.jenis === jenis && t.tanggal.startsWith(b) ? t.jumlah : 0), 0)), '6 bulan'))}
+      <section class="kotak p5"><header><h2>Per kategori</h2></header>${batangKategori(jenis, true)}</section>
+      <section class="kotak p7">${l.length ? daftarTrx(l) : hampa(`Belum ada ${nama.toLowerCase()} di ${namaBulan(bulan)}.`)}</section></div>`;
   },
   masuk: () => H.arus('masuk'),
   keluar: () => H.arus('keluar'),
@@ -327,18 +336,18 @@ const H = {
     const k = hitung(bulan), l = hitung(geser(bulan, -1)), s = saldo();
     const tagih = D().utang.filter(u => sisaUtang(u) && u.tempo).sort((a, b) => a.tempo.localeCompare(b.tempo)).slice(0, 4);
     if (mode === 'bisnis') return kepala('Ringkasan bisnis', pilihBulan() + tbUtama) + `<div class="petak">
-      <section class="kotak p12 sorot"><div><p class="redup">Laba bersih ${namaBulan(bulan)}</p><p class="besar angka ${k.sisa < 0 ? 'min' : ''}">${rp(k.sisa)}</p><p class="redup kecil">${banding(k.sisa, l.sisa)}</p></div>
-        <div class="deret"><div><span class="redup kecil">Omzet</span><b class="angka">${rp(k.masuk)}</b></div><div><span class="redup kecil">Biaya</span><b class="angka">${rp(k.keluar)}</b></div><div><span class="redup kecil">Margin</span><b class="angka">${k.masuk ? persen(k.sisa / k.masuk) : '–'}</b></div></div></section>
+      ${hero('Laba bersih ' + namaBulan(bulan), k.sisa, banding(k.sisa, l.sisa), mini(enam(b => hitung(b).masuk), 'Omzet 6 bulan'))}
+      <div class="ubins">${ubin('masuk', 'Omzet', rp(k.masuk), pilPersen(k.masuk - l.masuk, l.masuk) || namaBulan(bulan, 'short'), '--masuk', 'data-a="ke" data-h="masuk"')}${ubin('keluar', 'Biaya', rp(k.keluar), namaBulan(bulan, 'short'), '--keluar', 'data-a="ke" data-h="keluar"')}${ubin('anggaran', 'Margin', k.masuk ? persen(k.sisa / k.masuk).replace('-', '−') : '–', 'Laba / omzet', '--invest')}${ubin('dompet', 'Total kas', rp(s), 'Sekarang')}</div>
       <section class="kotak p8">${grafikBerjalan()}</section>
       <section class="kotak p4"><header><h2>Biaya terbesar</h2></header>${batangKategori()}</section>
       <section class="kotak p6">${grafik()}</section>
       <section class="kotak p6">${grafikSaldo()}</section>
       <section class="kotak p7">${terbaru()}</section>
-      <div class="p5" style="display:grid;gap:16px;align-content:start"><section class="kotak">${dompetKotak()}<div class="btg" style="margin-top:14px;border-top:1px solid var(--garis);padding-top:14px"><div class="atas"><b>Total kas</b><b class="angka ${s < 0 ? 'min' : ''}">${rp(s)}</b></div></div></section>
+      <div class="p5 tumpuk"><section class="kotak">${dompetKotak()}<div class="btg garisatas"><div class="atas"><b>Total kas</b><b class="angka ${s < 0 ? 'min' : ''}">${rp(s)}</b></div></div></section>
       <section class="kotak"><header><h2>Jatuh tempo</h2><button data-a="ke" data-h="utang">Kelola</button></header>${tagih.length ? `<ul class="daftar">${tagih.map(barisUtang).join('')}</ul>` : hampa('Nggak ada tagihan yang nunggu.')}</section></div></div>`;
     return kepala('Uang pribadi', pilihBulan() + tbUtama) + `<div class="petak">
-      <section class="kotak sapa p12"><p class="redup">Uang lu sekarang</p><p class="besar angka ${s < 0 ? 'min' : ''}">${rp(s)}</p>
-        <div class="dua"><div><span class="redup kecil">Masuk ${namaBulan(bulan)}</span><b class="angka">${rp(k.masuk)}</b></div><div><span class="redup kecil">Keluar</span><b class="angka">${rp(k.keluar)}</b></div><div><span class="redup kecil">Sisa bulan ini</span><b class="angka">${rp(k.sisa)}</b></div></div></section>
+      ${hero('Uang lu sekarang', s, 'Semua dompet pribadi', mini(enam(b => hitung(b).keluar), 'Belanja 6 bulan'))}
+      <div class="ubins">${ubin('masuk', 'Pemasukan', rp(k.masuk), namaBulan(bulan, 'short'), '--masuk', 'data-a="ke" data-h="masuk"')}${ubin('keluar', 'Pengeluaran', rp(k.keluar), namaBulan(bulan, 'short'), '--keluar', 'data-a="ke" data-h="keluar"')}${ubin('jam', 'Sisa bulan ini', rp(k.sisa), k.masuk ? persen(k.sisa / k.masuk).replace('-', '−') : namaBulan(bulan, 'short'))}${ubin('anggaran', 'Anggaran kepakai', (() => { const g = D().anggaran, m = new Map(perKategori(bulan, 'keluar')), t = g.reduce((a, x) => a + x.jumlah, 0); return t ? persen(g.reduce((a, x) => a + (m.get(x.kategori) || 0), 0) / t) : '–'; })(), D().anggaran.length + ' kategori', '--invest', 'data-a="ke" data-h="anggaran"')}</div>
       <section class="kotak p12">${grafikBerjalan()}</section>
       <section class="kotak p6">${grafik()}</section>
       <section class="kotak p6"><header><h2>Paling banyak keluar</h2></header>${batangKategori()}</section>
@@ -395,12 +404,8 @@ const H = {
 };
 
 function gambar() {
-  if (!db) return;
+  if (!db || terkunci) return;
   if (!HALAMAN[mode].some(h => h[0] === halaman)) halaman = 'ringkasan';
-  document.body.dataset.mode = mode;
-  const latar = { utama: '#0b0b0b', pribadi: '#edf3ee', bisnis: '#0f1217', investasi: '#0a1315' }[mode];
-  $('meta[name=theme-color]').content = latar;
-  if (HP) HP.warna(latar, mode === 'pribadi');
   if (!$('.kerangka')) $('#app').innerHTML = `<div class="kerangka"><aside class="sisi"><div class="merek"><img src="icon.svg" alt=""><span><small>DarDerDor</small>Money</span></div><nav class="nav" aria-label="Menu"></nav></aside>
     <div class="badan"><div class="atasan"><div class="saklar" role="radiogroup" aria-label="Bagian">${Object.keys(NAMA).map(m => `<button role="radio" data-a="mode" data-m="${m}">${NAMA[m]}</button>`).join('')}</div></div><main class="isi"></main></div></div>`;
   document.querySelectorAll('.saklar button').forEach(b => b.setAttribute('aria-checked', b.dataset.m === mode));
@@ -560,10 +565,10 @@ const A = {
   tambahTrx(b) {
     const j = b && b.dataset.j;
     if (mode !== 'utama') return formTrx(j ? { jenis: j } : undefined);
-    dlg.innerHTML = `<h2>Catat di mana?</h2><div class="pilihan">${['pribadi', 'bisnis', 'investasi'].map(m => `<button class="tb" data-a="catatDi" data-m="${m}">${NAMA[m]}</button>`).join('')}</div><div class="kaki"><button class="tb" data-a="tutup">Batal</button></div>`;
+    dlg.innerHTML = `<h2>Catat di mana?</h2><div class="pilihan">${['pribadi', 'bisnis', 'investasi'].map(m => `<button class="tb" data-a="catatDi" data-m="${m}" data-j="${j || ''}">${NAMA[m]}</button>`).join('')}</div><div class="kaki"><button class="tb" data-a="tutup">Batal</button></div>`;
     dlg.showModal();
   },
-  catatDi(b) { formTrx(undefined, undefined, b.dataset.m); },
+  catatDi(b) { formTrx(b.dataset.j ? { jenis: b.dataset.j } : undefined, undefined, b.dataset.m); },
   editTrx(b) { const m = b.dataset.m; formTrx(db[m].transaksi.find(x => x.id === b.dataset.id), undefined, m); },
   lagi() {
     dlg.innerHTML = `<h2>Menu lainnya</h2><div class="pilihan">${HALAMAN[mode].slice(4).map(([h, n]) => `<button class="tb" data-a="ke" data-h="${h}">${ik(h)}${n}</button>`).join('')}</div><div class="kaki"><button class="tb" data-a="tutup">Tutup</button></div>`;
@@ -599,11 +604,12 @@ const A = {
   async cadangan() { db = await api('data'); unduh(`money-cadangan-${hariIni()}.json`, JSON.stringify(db, null, 1), 'application/json'); },
   pulihkan() { $('#berkas').click(); },
   sambung() {
-    buka(`<h2>Sambungkan ke NAS</h2><p class="redup">Isi alamat Money di NAS dan password-nya. Catatan di HP ini digabung sama yang ada di NAS.</p><label class="isian">Alamat<input name="url" type="url" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="http://192.168.1.x:4326" value="${aman(HP.alamat())}"></label><label class="isian">Password<input type="password" name="pw" autocomplete="off"></label>${kaki(false, 'Sambungkan')}`,
+    buka(`<h2>Sambungkan ke NAS</h2><p class="redup">Isi alamat Money di NAS dan kode aksesnya. Catatan di HP ini digabung sama yang ada di NAS.</p><label class="isian">Alamat<input name="url" type="url" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="http://192.168.1.x:4326" value="${aman(HP.alamat())}"></label><label class="isian">Kode akses NAS<input type="password" name="pw" autocomplete="off"></label>${kaki(false, 'Sambungkan')}`,
       async f => { await HP.sambung(f.url.value, f.pw.value); toast('Tersambung'); });
   },
   async putus() { HP.putus(); toast('Sambungan diputus. Catatan tetap ada di HP.'); },
   async sinkron() { const s = await HP.sinkron(); toast(s || 'Sudah sama dengan NAS'); },
+  gantiKode() { layarKode(true, true); },
   async keluar() { await api('keluar', {}); db = null; pintu(true); },
 };
 document.addEventListener('click', e => {
@@ -618,11 +624,12 @@ document.addEventListener('input', e => {
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'saring') { saring = t.value; $('#hasil').innerHTML = H.hasil(); }
-  if (t.id === 'berkas' && t.files[0]) {
+  if (t.id === 'berkas' && t.files[0] && !terkunci) {
     const file = t.files[0]; t.value = '';
     let isi;
     try { isi = JSON.parse(await file.text()); } catch { return toast('File ini bukan cadangan Money'); }
-    buka(`<h2>Ganti semua data?</h2><p>Semua catatan sekarang, dari semua bagian, diganti isi <b>${aman(file.name)}</b>. ${HP ? 'Nggak bisa dibatalin, jadi unduh cadangan dulu kalau ragu.' : 'Catatan sekarang dicadangkan dulu di server.'}</p>${kaki(false, 'Ganti data')}`, async () => { db = await api('pulihkan', isi); gambar(); toast('Data dipulihkan'); });
+    if (terkunci) return;
+    buka(`<h2>Ganti semua data?</h2><p>Semua catatan sekarang, dari semua bagian, diganti isi <b>${aman(file.name)}</b>. ${HP ? 'Nggak bisa dibatalin, jadi unduh cadangan dulu kalau ragu.' : 'Catatan sekarang dicadangkan dulu di server.'}</p>${kaki(false, 'Ganti data')}`, async () => { const baru = await api('pulihkan', isi); if (terkunci) return; db = baru; gambar(); toast('Data dipulihkan'); });
   }
 });
 // Pilihan "+ Tambah baru": ganti select jadi isian teks.
@@ -634,7 +641,7 @@ document.addEventListener('change', e => {
   s.replaceWith(i); i.focus();
 }, true);
 document.addEventListener('keydown', e => {
-  if (e.key.toLowerCase() === 'n' && db && !dlg.open && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest('input,select,textarea')) { e.preventDefault(); A.tambahTrx(); }
+  if (e.key.toLowerCase() === 'n' && db && !terkunci && !dlg.open && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest('input,select,textarea')) { e.preventDefault(); A.tambahTrx(); }
 });
 function tip(e) {
   const k = e.target.closest?.('[data-tip]'), t = $('#tip');
@@ -655,26 +662,65 @@ addEventListener('resize', () => {
 // Balik ke aplikasi: ambil data terbaru dari perangkat lain.
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !db || dlg.open) return;
-  try { const baru = await api('data'); if (!dlg.open && JSON.stringify(baru) !== JSON.stringify(db)) { db = baru; gambar(); } } catch { /* dicoba lagi nanti */ }
+  try { const baru = await api('data'); if (!dlg.open && !terkunci && JSON.stringify(baru) !== JSON.stringify(db)) { db = baru; gambar(); } } catch { /* dicoba lagi nanti */ }
+});
+
+// ---------- layar kunci (HP) ----------
+const PANJANG = 5;
+function layarKode(baru, bisaBatal) {
+  if (dlg.open) dlg.close();
+  terkunci = true;
+  let isi = '', pertama = '';
+  const judul = (t, k) => { $('.kunci h1').textContent = t; $('.kunci .ket').textContent = k; };
+  $('#app').innerHTML = `<div class="pintu"><div class="kunci"><img src="icon.svg" alt=""><h1></h1><p class="redup ket"></p><div class="bulat" role="img" aria-label="">${'<i></i>'.repeat(PANJANG)}</div><p class="salah" role="alert"></p>
+    <div class="papan">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}${bisaBatal ? '<button class="polos" data-k="batal">Batal</button>' : '<span></span>'}<button data-k="0">0</button><button class="polos" data-k="hapus" aria-label="Hapus">${ik('hapus')}</button></div></div></div>`;
+  if (baru) judul('Bikin kode akses', PANJANG + ' angka, dipakai tiap buka aplikasi'); else judul('DarDerDor Money', 'Masukkan kode akses');
+  const titik = () => { document.querySelectorAll('.bulat i').forEach((x, i) => x.classList.toggle('isi', i < isi.length)); $('.bulat').setAttribute('aria-label', isi.length + ' dari ' + PANJANG + ' angka terisi'); };
+  const gagal = p => { isi = ''; titik(); $('.pintu .salah').textContent = p; const b = $('.bulat'); b.classList.remove('goyang'); void b.offsetWidth; b.classList.add('goyang'); };
+  const buka = async () => { terkunci = false; tekanKode = null; $('#app').innerHTML = ''; db = await api('data'); gambar(); };
+  let sibuk = false;
+  tekanKode = async k => {
+    if (sibuk) return;
+    if (k === 'batal') return bisaBatal && buka();
+    if (k === 'hapus') isi = isi.slice(0, -1); else if (/^\d$/.test(k) && isi.length < PANJANG) isi += k; else return;
+    $('.pintu .salah').textContent = ''; titik();
+    if (isi.length < PANJANG) return;
+    sibuk = true;
+    try {
+      if (!baru) { const p = await HP.kode.cek(isi); if (p) gagal(p); else await buka(); }
+      else if (!pertama) { pertama = isi; isi = ''; titik(); judul('Ulangi kodenya', 'Ketik sekali lagi biar nggak salah'); }
+      else if (pertama !== isi) { pertama = ''; judul('Bikin kode akses', PANJANG + ' angka, dipakai tiap buka aplikasi'); gagal('Kodenya belum sama. Ulang dari awal.'); }
+      else { await HP.kode.simpan(isi); await buka(); toast('Kode akses aktif'); }
+    } catch (e) { if (terkunci) gagal(e.message); else toast(e.message); }
+    sibuk = false;
+  };
+}
+let tekanKode = null, ditinggal = 0;
+document.addEventListener('click', e => { const b = e.target.closest('.papan [data-k]'); if (b && tekanKode) tekanKode(b.dataset.k); });
+document.addEventListener('keydown', e => { if (tekanKode) tekanKode(e.key === 'Backspace' ? 'hapus' : e.key); });
+// Ditinggal lebih dari 1 menit: kunci lagi.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) ditinggal = Date.now();
+  else if (HP && db && !terkunci && Date.now() - ditinggal > 60e3) { layarKode(false); db = null; }
 });
 
 // ---------- masuk ----------
 function pintu(siap) {
-  $('#app').innerHTML = `<div class="pintu"><form><img src="icon.svg" alt=""><div><h1>${siap ? 'Masuk ke DarDerDor Money' : 'Bikin password dulu'}</h1><p class="redup">${siap ? 'Pribadi, bisnis, dan investasi di satu tempat.' : 'Dipakai di semua perangkat. Minimal 6 karakter.'}</p></div>
-    <label class="isian">Password<input type="password" name="pw" autocomplete="${siap ? 'current' : 'new'}-password"></label>${siap ? '' : '<label class="isian">Ulangi password<input type="password" name="pw2" autocomplete="new-password"></label>'}<p class="salah" role="alert"></p><button class="tb utama">${siap ? 'Masuk' : 'Simpan dan mulai'}</button></form></div>`;
+  $('#app').innerHTML = `<div class="pintu"><form><img src="icon.svg" alt=""><div><h1>${siap ? 'DarDerDor Money' : 'Bikin kode akses'}</h1><p class="redup">${siap ? 'Pribadi, bisnis, dan investasi di satu tempat.' : 'Dipakai buat buka Money dari browser dan HP. Minimal 5 karakter.'}</p></div>
+    <label class="isian">Kode akses<input type="password" name="pw" autocomplete="${siap ? 'current' : 'new'}-password"></label>${siap ? '' : '<label class="isian">Ulangi kode akses<input type="password" name="pw2" autocomplete="new-password"></label>'}<p class="salah" role="alert"></p><button class="tb utama">${siap ? 'Masuk' : 'Simpan dan mulai'}</button></form></div>`;
   const f = $('.pintu form');
   f.pw.focus();
   f.onsubmit = async e => {
     e.preventDefault();
     try {
-      if (!siap && f.pw.value !== f.pw2.value) throw new Error('Password-nya belum sama');
+      if (!siap && f.pw.value !== f.pw2.value) throw new Error('Kodenya belum sama');
       await api(siap ? 'masuk' : 'mulai', { password: f.pw.value });
       await mulai();
     } catch (x) { $('.salah', f).textContent = x.message; }
   };
 }
 async function mulai() {
-  document.body.dataset.mode = mode;
+  if (HP) { HP.warna('#0c0f13', false); return layarKode(!HP.kode.ada()); }
   const s = await api('status');
   if (!s.masuk) return pintu(s.siap);
   db = await api('data');

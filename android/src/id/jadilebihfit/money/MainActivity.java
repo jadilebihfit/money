@@ -88,6 +88,7 @@ public class MainActivity extends Activity {
             });
         }
         if (Build.VERSION.SDK_INT >= 33) {
+            setRecentsScreenshotEnabled(false); // isi saldo tidak kelihatan di daftar aplikasi terakhir
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::kembali);
         }
 
