@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
- <defs><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1f5a45"/><stop offset="1" stop-color="#07130f"/></linearGradient><linearGradient id="m" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#12b877"/><stop offset="1" stop-color="#8ff5c8"/></linearGradient></defs>
+ <defs><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#3d4f0e"/><stop offset="1" stop-color="#0a1202"/></linearGradient><linearGradient id="m" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#a5c41c"/><stop offset="1" stop-color="#ecff94"/></linearGradient></defs>
  <rect width="512" height="512" fill="url(#b)"/>
  <path fill="url(#m)" d="M150 104H252A152 152 0 0 1 252 408H150A34 34 0 0 1 116 374V138A34 34 0 0 1 150 104Z"/>
- <path fill="none" stroke="#08201a" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" d="M170 318 224 262 264 298 338 210M270 204H344V278"/>
+ <path fill="none" stroke="#141f04" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" d="M170 318 224 262 264 298 338 210M270 204H344V278"/>
 </svg>

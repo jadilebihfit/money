@@ -4,7 +4,13 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -367,19 +373,33 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         @SuppressWarnings("deprecation")
-        public void warna(String hex, boolean terang) {
+        public void warna(String atas, String bawah, boolean terangAtas, boolean terangBawah) {
             runOnUiThread(() -> {
-                int w = Color.parseColor(hex);
-                akar.setBackgroundColor(w);
-                getWindow().setStatusBarColor(w);
+                int a = Color.parseColor(atas), w = Color.parseColor(bawah);
+                akar.setBackground(new DuaWarna(a, w));
+                getWindow().setStatusBarColor(a);
                 getWindow().setNavigationBarColor(w);
                 if (Build.VERSION.SDK_INT >= 30) {
-                    int k = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                    getWindow().getInsetsController().setSystemBarsAppearance(terang ? k : 0, k);
+                    int s = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS, n = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    getWindow().getInsetsController().setSystemBarsAppearance((terangAtas ? s : 0) | (terangBawah ? n : 0), s | n);
                 } else {
-                    getWindow().getDecorView().setSystemUiVisibility(terang ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+                    getWindow().getDecorView().setSystemUiVisibility((terangAtas ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : 0) | (terangBawah ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0));
                 }
             });
         }
+    }
+
+    // Belakang bar sistem: separuh atas dan separuh bawah beda warna.
+    private static final class DuaWarna extends Drawable {
+        private final Paint a = new Paint(), b = new Paint();
+        DuaWarna(int atas, int bawah) { a.setColor(atas); b.setColor(bawah); }
+        @Override public void draw(Canvas c) {
+            Rect r = getBounds();
+            c.drawRect(r.left, r.top, r.right, r.centerY(), a);
+            c.drawRect(r.left, r.centerY(), r.right, r.bottom, b);
+        }
+        @Override public void setAlpha(int n) { }
+        @Override public void setColorFilter(ColorFilter f) { }
+        @Override @SuppressWarnings("deprecation") public int getOpacity() { return PixelFormat.OPAQUE; }
     }
 }

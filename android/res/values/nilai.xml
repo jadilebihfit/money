@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="latar">#0C0F13</color>
+    <color name="latar">#0A1202</color>
     <style name="Tema" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/latar</item>
         <item name="android:statusBarColor">@color/latar</item>
         <item name="android:navigationBarColor">@color/latar</item>
-        <item name="android:colorAccent">#2EE6A0</item>
+        <item name="android:colorAccent">#DFF36F</item>
     </style>
 </resources>

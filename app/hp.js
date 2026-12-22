@@ -169,7 +169,7 @@ if (window.MoneyAndroid) window.buatHP = ({ aman, ubahDb, segarkan }) => {
       ubahDb(terapkan([{ aksi: 'hapus', mode: 'investasi', koleksi: 'aset', id: 'bursa' + j }], { jejak }));
     },
     alamat: () => S.alamat || '',
-    warna: (hex, terang) => N.warna(hex, terang),
+    warna: (atas, bawah, terangAtas, terangBawah) => N.warna(atas, bawah, terangAtas, terangBawah),
     simpan: (nama, isi, tipe) => N.simpan(nama, isi, tipe),
     cetak: () => N.cetak(),
     pengaturan() {

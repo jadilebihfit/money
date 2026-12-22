@@ -1,6 +1,6 @@
 // Bikin rilis/money.apk tanpa Gradle. Butuh JDK 17+ dan Android SDK (platform 36, build-tools 34+).
 // Naikkan VERSI tiap rilis supaya HP mau memasang pembaruan.
-const VERSI = 4, NAMA_VERSI = '2.2';
+const VERSI = 5, NAMA_VERSI = '2.3';
 const UJI = process.argv[2] === '--uji'; // varian debuggable untuk tes di emulator, jangan dibagikan
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
 const { execFileSync } = require('child_process');
