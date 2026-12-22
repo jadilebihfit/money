@@ -1,9 +1,12 @@
 // Aturan data Money. Dipakai server (Node) dan aplikasi Android, supaya hasilnya selalu sama.
 (function (akar) {
 'use strict';
-const MODE = ['bisnis', 'pribadi'];
-const KOLEKSI = ['transaksi', 'utang', 'anggaran'];
-const kosong = () => ({ versi: 1, bisnis: { transaksi: [], utang: [], anggaran: [] }, pribadi: { transaksi: [], utang: [], anggaran: [] } });
+const MODE = ['bisnis', 'pribadi', 'investasi'];
+// aset = isi akun exchange terakhir, riwayat = nilai exchange per hari
+const KOLEKSI = ['transaksi', 'utang', 'anggaran', 'aset', 'riwayat'];
+const kosong = () => ({ versi: 2, ...Object.fromEntries(MODE.map(m => [m, Object.fromEntries(KOLEKSI.map(k => [k, []]))])) });
+// Data dari versi lama belum punya bagian investasi: ditambah kosong, isinya tidak diubah.
+const lengkapi = db => { const k = kosong(); for (const m of MODE) k[m] = { ...k[m], ...db[m] }; return k; };
 
 // ---------- validasi ----------
 class Salah extends Error { constructor(pesan, kode = 400) { super(pesan); this.kode = kode; } }
@@ -16,6 +19,7 @@ const uang = v => {
   if (!Number.isSafeInteger(v) || v <= 0 || v > 1e14) throw new Salah('Nominal tidak valid');
   return v;
 };
+const angka = v => { if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1e18) throw new Salah('Angka tidak valid'); return v; };
 const tanggal = (v, wajib) => {
   if (!v && !wajib) return '';
   const cocok = typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -38,6 +42,8 @@ const bersihkan = {
       if (t.akunKe === t.akun) throw new Salah('Dompet asal dan tujuan harus beda');
     } else t.kategori = teks(x.kategori, 40, 'Kategori');
     if (x.utangId) t.utangId = idSah(x.utangId);
+    // catatan kembarannya di bagian lain, misalnya Tarik Pribadi (bisnis) dan Dari Bisnis (pribadi)
+    if (x.pasangan) t.pasangan = { mode: pilih(x.pasangan.mode, MODE, 'Mode'), id: idSah(x.pasangan.id) };
     return t;
   },
   utang(x) {
@@ -46,6 +52,14 @@ const bersihkan = {
       jumlah: uang(x.jumlah), tanggal: tanggal(x.tanggal, true), tempo: tanggal(x.tempo), catatan: teks(x.catatan, 300),
     };
   },
+  aset(x) {
+    if (!Array.isArray(x.koin) || x.koin.length > 500) throw new Salah('Daftar koin tidak valid');
+    return {
+      id: idSah(x.id), nama: teks(x.nama, 40, 'Nama'), waktu: angka(x.waktu), kas: angka(x.kas),
+      koin: x.koin.map(k => ({ kode: teks(k.kode, 20, 'Kode koin'), jumlah: angka(k.jumlah), harga: angka(k.harga), harga24: k.harga24 == null ? null : angka(k.harga24), rata: k.rata == null ? null : angka(k.rata), manual: k.manual == null ? null : angka(k.manual) })),
+    };
+  },
+  riwayat(x) { return { id: idSah(x.id), bursa: teks(x.bursa, 40, 'Bursa'), tanggal: tanggal(x.tanggal, true), nilai: angka(x.nilai) }; },
   anggaran(x) { return { id: idSah(x.id), kategori: teks(x.kategori, 40, 'Kategori'), jumlah: uang(x.jumlah) }; },
 };
 
@@ -64,6 +78,8 @@ function jalankan(db, op) {
 function periksaCadangan(x) {
   const db = kosong();
   if (!x || typeof x !== 'object' || !x.bisnis || !x.pribadi) throw new Salah('File ini bukan cadangan Money');
+  for (const m of ['bisnis', 'pribadi']) if (!Array.isArray(x[m].transaksi)) throw new Salah('File ini bukan cadangan Money');
+  x = lengkapi(x);
   for (const m of MODE) for (const k of KOLEKSI) {
     if (!Array.isArray(x[m][k])) throw new Salah('File ini bukan cadangan Money');
     db[m][k] = x[m][k].map(i => bersihkan[k](i || {}));
@@ -72,6 +88,6 @@ function periksaCadangan(x) {
   return db;
 }
 
-const inti = { MODE, KOLEKSI, Salah, kosong, jalankan, periksaCadangan };
+const inti = { MODE, KOLEKSI, Salah, kosong, lengkapi, jalankan, periksaCadangan };
 if (typeof module === 'object' && module.exports) module.exports = inti; else akar.Inti = inti;
 })(this);

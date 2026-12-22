@@ -12,7 +12,7 @@ const F_AKUN = path.join(DATA, 'akun.json');
 const D_CADANGAN = path.join(DATA, 'cadangan');
 fs.mkdirSync(D_CADANGAN, { recursive: true });
 
-const { Salah, kosong, jalankan, periksaCadangan } = require('./app/inti.js');
+const { Salah, kosong, lengkapi, jalankan, periksaCadangan } = require('./app/inti.js');
 
 // Kalau file ada tapi rusak: lempar error. Jangan pernah dianggap kosong, nanti ketimpa.
 function baca(file, bawaan) {
@@ -109,12 +109,12 @@ async function api(req, res, rute) {
 
   if (!sudahMasuk(req)) throw new Salah('Belum masuk', 401);
 
-  if (rute === 'GET data') return kirim(baca(F_CATATAN, kosong()));
+  if (rute === 'GET data') return kirim(lengkapi(baca(F_CATATAN, kosong())));
   if (rute === 'POST ubah') {
     const { ops } = await badan(req, 1e6);
     if (!Array.isArray(ops) || !ops.length || ops.length > 50) throw new Salah('Perintah tidak valid');
     // baca-ubah-tulis sinkron: dua perangkat yang menyimpan bareng tidak saling menimpa
-    const db = baca(F_CATATAN, kosong());
+    const db = lengkapi(baca(F_CATATAN, kosong()));
     ops.forEach(o => jalankan(db, o));
     simpanCatatan(db);
     return kirim(db);

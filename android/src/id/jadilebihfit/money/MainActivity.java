@@ -10,6 +10,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
 import android.util.AtomicFile;
 import android.util.Log;
 import android.view.View;
@@ -37,10 +39,19 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /** Menampilkan app/ dari dalam APK, plus jembatan untuk simpan data, jaringan, file, dan cetak. */
@@ -52,14 +63,16 @@ public class MainActivity extends Activity {
     private WebView web;
     private FrameLayout akar;
     private AtomicFile berkas;
+    private AtomicFile rahasia;
     private ValueCallback<Uri[]> tungguFile;
     private String isiSimpan;
-    private final ExecutorService kerja = Executors.newSingleThreadExecutor();
+    private final ExecutorService kerja = Executors.newFixedThreadPool(4);
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         berkas = new AtomicFile(new File(getFilesDir(), "money.json"));
+        rahasia = new AtomicFile(new File(getFilesDir(), "bursa.bin"));
         akar = new FrameLayout(this);
         akar.setBackgroundColor(getColor(R.color.latar));
         web = new WebView(this);
@@ -203,7 +216,21 @@ public class MainActivity extends Activity {
         return o.toByteArray();
     }
 
-    private void minta(int id, String metode, String url, String cookie, String badan) {
+    private static final List<String> BURSA = Arrays.asList("indodax.com", "api.indodax.com", "www.tokocrypto.com", "www.tokocrypto.site");
+
+    /** Kunci AES di Android Keystore: tidak bisa diambil keluar dari HP. */
+    private static SecretKey kunciHp() throws Exception {
+        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        SecretKey k = (SecretKey) ks.getKey("bursa", null);
+        if (k != null) return k;
+        KeyGenerator g = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        g.init(new KeyGenParameterSpec.Builder("bursa", KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build());
+        return g.generateKey();
+    }
+
+    private void minta(int id, String metode, String url, JSONObject kepala, String badan) {
         int kode = 0;
         String set = "", isi = "";
         HttpURLConnection c = null;
@@ -215,7 +242,10 @@ public class MainActivity extends Activity {
             c.setReadTimeout(15000);
             c.setInstanceFollowRedirects(false);
             c.setRequestMethod(metode);
-            if (!cookie.isEmpty()) c.setRequestProperty("Cookie", cookie);
+            for (Iterator<String> i = kepala.keys(); i.hasNext(); ) {
+                String k = i.next();
+                c.setRequestProperty(k, kepala.getString(k));
+            }
             if ("POST".equals(metode)) {
                 c.setDoOutput(true);
                 c.setRequestProperty("Content-Type", "application/json");
@@ -229,7 +259,7 @@ public class MainActivity extends Activity {
             if (c.getHeaderField("Set-Cookie") != null) set = c.getHeaderField("Set-Cookie");
             kode = k;
         } catch (Exception e) {
-            Log.w("Money", "jaringan: " + e);
+            Log.w("Money", "jaringan: " + e.getClass().getSimpleName()); // tanpa URL: bisa berisi tanda tangan
         } finally {
             if (c != null) c.disconnect();
         }
@@ -267,7 +297,58 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void http(int id, String metode, String url, String cookie, String badan) {
-            kerja.execute(() -> minta(id, metode, url, cookie, badan));
+            kerja.execute(() -> {
+                JSONObject k = new JSONObject();
+                try {
+                    if (!cookie.isEmpty()) k.put("Cookie", cookie);
+                } catch (JSONException e) {
+                    Log.w("Money", "kepala", e);
+                }
+                minta(id, metode, url, k, badan);
+            });
+        }
+
+        /** GET ke exchange. Hanya https dan hanya alamat yang dikenal. */
+        @JavascriptInterface
+        public void ambil(int id, String url, String kepala) throws JSONException {
+            Uri u = Uri.parse(url);
+            JSONObject k = new JSONObject(kepala);
+            boolean boleh = "https".equals(u.getScheme()) && BURSA.contains(u.getHost());
+            kerja.execute(() -> minta(id, "GET", boleh ? url : "", k, ""));
+        }
+
+        @JavascriptInterface
+        public String rahasiaBaca() {
+            try {
+                byte[] b = rahasia.readFully();
+                Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+                c.init(Cipher.DECRYPT_MODE, kunciHp(), new GCMParameterSpec(128, b, 0, 12));
+                return new String(c.doFinal(b, 12, b.length - 12), StandardCharsets.UTF_8);
+            } catch (FileNotFoundException e) {
+                return "";
+            } catch (Exception e) {
+                Log.e("Money", "baca kunci", e);
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public boolean rahasiaTulis(String isi) {
+            FileOutputStream o = null;
+            try {
+                Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+                c.init(Cipher.ENCRYPT_MODE, kunciHp());
+                byte[] b = c.doFinal(isi.getBytes(StandardCharsets.UTF_8));
+                o = rahasia.startWrite();
+                o.write(c.getIV());
+                o.write(b);
+                rahasia.finishWrite(o);
+                return true;
+            } catch (Exception e) {
+                Log.e("Money", "tulis kunci", e);
+                if (o != null) rahasia.failWrite(o);
+                return false;
+            }
         }
 
         @JavascriptInterface

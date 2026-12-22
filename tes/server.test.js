@@ -64,6 +64,19 @@ test('file data rusak tidak ditimpa', async () => {
   assert.equal(fs.readFileSync(f, 'utf8'), '{rusak');
   fs.writeFileSync(f, asli);
 });
+test('bagian investasi: aset exchange tersimpan, angka ngawur ditolak', async () => {
+  const item = { id: 'bursatokocrypto', nama: 'Tokocrypto', waktu: 1, kas: 10.5, koin: [{ kode: 'BTC', jumlah: 0.1, harga: 100, harga24: null, rata: null }] };
+  const op = i => ({ ops: [{ aksi: 'simpan', mode: 'investasi', koleksi: 'aset', item: i }] });
+  assert.equal((await (await kirim('ubah', op(item))).json()).investasi.aset[0].koin[0].jumlah, 0.1);
+  for (const x of [{ kas: -1 }, { kas: null }, { koin: 'x' }, { koin: [{ kode: '', jumlah: 1, harga: 1 }] }]) assert.equal((await kirim('ubah', op({ ...item, ...x }))).status, 400);
+});
+test('data versi lama dibuka tanpa kehilangan isi', async () => {
+  const d = await (await ambil('data')).json(), lama = { versi: 1, bisnis: { transaksi: d.bisnis.transaksi, utang: [], anggaran: [] }, pribadi: { transaksi: d.pribadi.transaksi, utang: [], anggaran: [] } };
+  fs.writeFileSync(path.join(dir, 'catatan.json'), JSON.stringify(lama));
+  const b = await (await ambil('data')).json();
+  assert.equal(b.pribadi.transaksi.length, 20); assert.deepEqual(b.investasi.aset, []);
+  assert.equal((await kirim('pulihkan', lama)).status, 200);
+});
 test('keluar mencabut sesi', async () => {
   await kirim('keluar', {});
   assert.equal((await ambil('data')).status, 401);
