@@ -249,3 +249,7 @@ dialog h2{font-size:20px}
 @media(max-height:700px){.papan button{height:62px}.papan{grid-template-columns:repeat(3,62px);gap:8px 22px}.pintu img{width:56px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media print{body::before,.sisi,.atasan,.kepala .tb,.bulan button,#toast{display:none!important}.kerangka{display:block}:root{--bg:#fff;--panel:#fff;--teks:#000;--redup:#444;--garis:#bbb;--aksen:#000}.kotak{padding:0}}
+#tengah,#sumber{display:grid;gap:14px}
+#sumber>label.isian:first-child{margin-bottom:-8px}
+#sisa{margin-top:-6px}
+#sisa:empty,#lawan:empty{display:none}

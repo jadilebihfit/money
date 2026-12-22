@@ -12,7 +12,7 @@ const F_AKUN = path.join(DATA, 'akun.json');
 const D_CADANGAN = path.join(DATA, 'cadangan');
 fs.mkdirSync(D_CADANGAN, { recursive: true });
 
-const { Salah, kosong, lengkapi, jalankan, periksaCadangan } = require('./app/inti.js');
+const { FITUR, Salah, kosong, lengkapi, jalankan, periksaCadangan } = require('./app/inti.js');
 
 // Kalau file ada tapi rusak: lempar error. Jangan pernah dianggap kosong, nanti ketimpa.
 function baca(file, bawaan) {
@@ -79,7 +79,7 @@ async function api(req, res, rute) {
     res.writeHead(kode, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(obj));
   };
-  if (rute === 'GET status') return kirim({ siap: !!baca(F_AKUN, null), masuk: sudahMasuk(req) });
+  if (rute === 'GET status') return kirim({ siap: !!baca(F_AKUN, null), masuk: sudahMasuk(req), fitur: FITUR });
 
   if (rute === 'POST mulai') {
     const pw = passwordBaru((await badan(req, 1e4)).password);

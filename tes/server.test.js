@@ -57,6 +57,14 @@ test('cadangan bisa dipulihkan, file asing ditolak', async () => {
 test('file di luar app tidak bisa dibuka', async () => {
   for (const p of ['/..%2fserver.js', '/..%2f..%2fdata%2fakun.json', '/data/catatan.json']) assert.equal((await fetch(U + p)).status, 404);
 });
+test('sumber dana bagian lain tersimpan, yang ngawur ditolak', async () => {
+  const st = await (await ambil('status')).json(); assert(st.fitur.includes('sumber'));
+  const awal = await (await ambil('data')).json(), x = { ...trx({ jenis: 'keluar', kategori: 'Iklan' }), id: 'sumberdana01', sumber: 'pribadi' };
+  const s = i => ({ ops: [{ aksi: 'simpan', mode: 'bisnis', koleksi: 'transaksi', item: i }] });
+  assert.equal((await (await kirim('ubah', s(x))).json()).bisnis.transaksi.find(t => t.id === x.id).sumber, 'pribadi');
+  assert.equal((await kirim('ubah', s({ ...x, sumber: 'tetangga' }))).status, 400);
+  assert.equal((await kirim('pulihkan', awal)).status, 200);
+});
 test('file data rusak tidak ditimpa', async () => {
   const f = path.join(dir, 'catatan.json'), asli = fs.readFileSync(f);
   fs.writeFileSync(f, '{rusak');

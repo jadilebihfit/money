@@ -44,6 +44,8 @@ const bersihkan = {
     if (x.utangId) t.utangId = idSah(x.utangId);
     // catatan kembarannya di bagian lain, misalnya Tarik Pribadi (bisnis) dan Dari Bisnis (pribadi)
     if (x.pasangan) t.pasangan = { mode: pilih(x.pasangan.mode, MODE, 'Mode'), id: idSah(x.pasangan.id) };
+    // dibayar pakai uang bagian lain: akun = dompet di bagian itu, biayanya tetap di bagian ini
+    if (x.sumber && t.jenis === 'keluar' && !t.pasangan) t.sumber = pilih(x.sumber, MODE, 'Sumber dana');
     return t;
   },
   utang(x) {
@@ -88,6 +90,9 @@ function periksaCadangan(x) {
   return db;
 }
 
-const inti = { MODE, KOLEKSI, Salah, kosong, lengkapi, jalankan, periksaCadangan };
+// Server versi lama membuang 'sumber' diam-diam, jadi penyimpan harus memastikan dulu servernya sudah paham.
+const FITUR = ['sumber'];
+const paham = (status, isi) => !JSON.stringify(isi).includes('"sumber"') || (status.fitur || []).includes('sumber');
+const inti = { FITUR, paham, MODE, KOLEKSI, Salah, kosong, lengkapi, jalankan, periksaCadangan };
 if (typeof module === 'object' && module.exports) module.exports = inti; else akar.Inti = inti;
 })(this);

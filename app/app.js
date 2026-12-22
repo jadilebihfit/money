@@ -5,7 +5,7 @@ const idBaru = () => [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.
 
 // ---------- kategori ----------
 // Uang yang lewat tapi bukan laba/pendapatan: ikut saldo, tidak ikut laba.
-const BUKAN_LABA = new Set(['Investasi', 'Dari Investasi', 'Setor ke Bisnis', 'Setor Dana', 'Tarik Dana', 'Kenaikan Nilai', 'Penurunan Nilai', 'Saldo Awal', 'Setor Modal', 'Terima Pinjaman', 'Bayar Pokok Pinjaman', 'Tarik Pribadi', 'Pinjamkan Uang', 'Pinjaman Kembali']);
+const BUKAN_LABA = new Set(['Investasi', 'Dari Investasi', 'Setor ke Bisnis', 'Setor Dana', 'Tarik Dana', 'Kenaikan Nilai', 'Penurunan Nilai', 'Saldo Awal', 'Setor Modal', 'Terima Pinjaman', 'Bayar Pokok Pinjaman', 'Tarik Pribadi', 'Pinjamkan Uang', 'Pinjaman Kembali', 'Dipakai Pribadi', 'Dipakai Bisnis', 'Dipakai Investasi']);
 const KATEGORI = {
   bisnis: {
     masuk: ['Penjualan', 'Jasa', 'Pendapatan Lain', 'Setor Modal', 'Terima Pinjaman', 'Pinjaman Kembali', 'Dari Investasi', 'Saldo Awal'],
@@ -87,7 +87,8 @@ async function api(p, badan) {
   return j;
 }
 const HP = window.buatHP ? window.buatHP({ aman, ubahDb: baru => { if (terkunci || !db) return; db = baru; if (!dlg.open) gambar(); }, segarkan: () => { if ((halaman === 'atur' || (mode === 'investasi' && halaman === 'ringkasan')) && !dlg.open) gambar(); } }) : null;
-const ubah = async ops => { const baru = await api('ubah', { ops }); if (terkunci) return; db = baru; gambar(); };
+const cekServer = async isi => { if (!HP && !Inti.paham({}, isi) && !Inti.paham(await api('status'), isi)) throw new Error('Server Money di NAS masih versi lama. Restart project money di Container Manager dulu.'); };
+const ubah = async ops => { await cekServer(ops); const baru = await api('ubah', { ops }); if (terkunci) return; db = baru; gambar(); };
 
 // ---------- hitungan ----------
 let gab = null;
@@ -96,7 +97,11 @@ function gabungan() {
   if (!gab || gab.db !== db) gab = { db, utang: [], anggaran: [], transaksi: ['pribadi', 'bisnis', 'investasi'].flatMap(m => db[m].transaksi.filter(t => !(t.pasangan && t.jenis === 'masuk')).map(t => ({ ...t, m }))) };
   return gab;
 }
-const D = () => mode === 'utama' ? gabungan() : db[mode];
+// Uang bagian ini yang dipakai bayar pengeluaran bagian lain. Cuma tampilan: catatan aslinya ada di bagian lain itu.
+const dipakaiLain = m => Object.keys(DOMPET).filter(x => x !== m).flatMap(x => db[x].transaksi.filter(t => t.sumber === m).map(t => ({ ...t, m: x, kategori: 'Dipakai ' + NAMA[x], catatan: [t.kategori, t.catatan].filter(Boolean).join(' · '), sumber: undefined, utangId: undefined })));
+const D = () => mode === 'utama' ? gabungan() : { ...db[mode], transaksi: [...db[mode].transaksi, ...dipakaiLain(mode)] };
+// Semua yang mengubah isi dompet satu bagian
+const arusDompet = m => [...db[m].transaksi.filter(t => !t.sumber || t.sumber === m), ...dipakaiLain(m)];
 const bukanLaba = k => BUKAN_LABA.has(k) || (mode === 'utama' && k === 'Dari Bisnis');
 const diBulan = b => D().transaksi.filter(t => t.tanggal.startsWith(b));
 function hitung(b) {
@@ -114,7 +119,7 @@ function perKategori(b, jenis, semua) {
 }
 function saldoDompet(bagian = mode) {
   const m = new Map(), tambah = (a, n) => m.set(a, (m.get(a) || 0) + n);
-  for (const t of db[bagian].transaksi) {
+  for (const t of arusDompet(bagian)) {
     if (t.jenis === 'pindah') { tambah(t.akun, -t.jumlah); tambah(t.akunKe, t.jumlah); }
     else tambah(t.akun, t.jenis === 'masuk' ? t.jumlah : -t.jumlah);
   }
@@ -125,19 +130,19 @@ function saldoDompet(bagian = mode) {
 const nilaiAset = (a, h = 'harga') => a.kas + a.koin.reduce((s, k) => s + k.jumlah * (k[h] ?? k.harga), 0);
 const saldo = (m = mode) => saldoDompet(m).reduce((a, [, n]) => a + n, 0);
 // Dana bersih yang disetor ke satu akun investasi
-const modalAkun = n => db.investasi.transaksi.reduce((a, t) => a + (t.jenis === 'pindah' ? (t.akunKe === n ? t.jumlah : t.akun === n ? -t.jumlah : 0) : t.akun !== n ? 0 : ['Setor Dana', 'Saldo Awal'].includes(t.kategori) ? t.jumlah : t.kategori === 'Tarik Dana' ? -t.jumlah : 0), 0);
+const modalAkun = n => arusDompet('investasi').reduce((a, t) => a + (t.jenis === 'pindah' ? (t.akunKe === n ? t.jumlah : t.akun === n ? -t.jumlah : 0) : t.akun !== n ? 0 : ['Setor Dana', 'Saldo Awal'].includes(t.kategori) ? t.jumlah : t.kategori === 'Tarik Dana' || t.kategori.startsWith('Dipakai ') ? -t.jumlah : 0), 0);
 // Yang menambah pembayaran: piutang dibayar = uang masuk, utang dibayar = uang keluar.
 const terbayar = u => D().transaksi.filter(t => t.utangId === u.id).reduce((a, t) => a + t.jumlah, 0);
 const sisaUtang = u => Math.max(0, u.jumlah - terbayar(u));
 const urut = l => [...l].sort((a, b) => b.tanggal.localeCompare(a.tanggal) || b.dibuat - a.dibuat);
 const daftarUnik = (bawaan, pakai) => [...new Set([...bawaan, ...pakai.filter(Boolean)])];
 const daftarKategori = (m, j) => daftarUnik(KATEGORI[m][j], db[m].transaksi.filter(t => t.jenis === j).map(t => t.kategori));
-const daftarDompet = m => daftarUnik(DOMPET[m], [...db[m].aset.map(a => a.nama), ...db[m].transaksi.flatMap(t => [t.akun, t.akunKe])]);
+const daftarDompet = m => daftarUnik(DOMPET[m], [...db[m].aset.map(a => a.nama), ...arusDompet(m).flatMap(t => [t.akun, t.akunKe])]);
 
 // ---------- potongan tampilan ----------
 function barisTrx(t) {
   const judul = t.jenis === 'pindah' ? `${t.akun} ke ${t.akunKe}` : t.kategori;
-  const ket = t.jenis === 'pindah' ? [t.m && NAMA[t.m], 'Pindah dompet', t.catatan] : [t.m && NAMA[t.m], t.akun, t.catatan];
+  const ket = t.jenis === 'pindah' ? [t.m && NAMA[t.m], 'Pindah dompet', t.catatan] : [t.m && NAMA[t.m], t.sumber ? `Dari ${NAMA[t.sumber]}: ${t.akun}` : t.akun, t.catatan];
   const tanda = t.jenis === 'masuk' ? '+' : t.jenis === 'keluar' ? '−' : '';
   return `<li><button class="baris" data-a="editTrx" data-m="${t.m || mode}" data-id="${t.id}"><span class="arah ${t.jenis}">${ik(t.jenis)}</span>
     <span style="min-width:0"><span class="t" style="display:block">${aman(judul)}</span><span class="s" style="display:block">${aman(ket.filter(Boolean).join(' · '))}</span></span>
@@ -231,7 +236,7 @@ function grafikBerjalan() {
 // Uang di luar investasi per akhir bulan. Nilai investasi lama tidak diketahui, jadi tidak digambar di sini.
 function grafikKas() {
   const bl = Array.from({ length: 6 }, (_, i) => geser(bulan, i - 5));
-  const isi = m => bl.map(b => db[m].transaksi.reduce((a, t) => a + (t.jenis === 'pindah' || t.tanggal.slice(0, 7) > b ? 0 : t.jenis === 'masuk' ? t.jumlah : -t.jumlah), 0));
+  const isi = m => bl.map(b => arusDompet(m).reduce((a, t) => a + (t.jenis === 'pindah' || t.tanggal.slice(0, 7) > b ? 0 : t.jenis === 'masuk' ? t.jumlah : -t.jumlah), 0));
   const p = isi('pribadi'), b = isi('bisnis');
   return `<header><h2>Saldo akhir bulan</h2><div class="legenda"><span><i class="grs" style="background:var(--masuk)"></i>Rekening</span><span><i class="grs" style="background:var(--keluar)"></i>Bisnis</span></div></header>` + ([...p, ...b].some(Boolean) ? garis([{ nama: 'Rekening', warna: 'var(--masuk)', data: p }, { nama: 'Bisnis', warna: 'var(--keluar)', data: b }], bl.map(x => namaBulan(x, 'short')), i => namaBulan(bl[i]), true) : hampa('Grafik muncul setelah ada transaksi.'));
 }
@@ -243,7 +248,7 @@ function grafikInvest() {
 }
 function grafikSaldo() {
   const bl = Array.from({ length: 6 }, (_, i) => geser(bulan, i - 5));
-  const data = bl.map(b => D().transaksi.reduce((a, t) => a + (t.jenis === 'pindah' || t.tanggal.slice(0, 7) > b ? 0 : t.jenis === 'masuk' ? t.jumlah : -t.jumlah), 0));
+  const data = bl.map(b => arusDompet(mode).reduce((a, t) => a + (t.jenis === 'pindah' || t.tanggal.slice(0, 7) > b ? 0 : t.jenis === 'masuk' ? t.jumlah : -t.jumlah), 0));
   return `<header><h2>${mode === 'bisnis' ? 'Kas' : 'Tabungan'} akhir bulan</h2></header>` + (data.some(Boolean) ? garis([{ nama: 'Saldo', warna: 'var(--aksen)', data, isi: true }], bl.map(b => namaBulan(b, 'short')), i => namaBulan(bl[i]), true) : hampa('Grafik muncul setelah ada transaksi.'));
 }
 function batangKategori(jenis = 'keluar', semua = false) {
@@ -453,7 +458,9 @@ const pasangHapus = (f, koleksi, item, m) => { const b = $('[data-hapus]', f); i
 function formTrx(t, utang, m = mode) {
   const lama = t && t.id, kembar = lama && cariPasangan(t);
   const tglAwal = bulan === hariIni().slice(0, 7) ? hariIni() : bulan + '-01';
+  const ingatSumber = !lama && ingat('money.sumber.' + m);
   t = { jenis: 'keluar', tanggal: tglAwal, akun: ingat('money.dompet.' + m) || DOMPET[m][0], ...t };
+  let sumber = t.sumber || (NAMA[ingatSumber] && ingatSumber) || m;
   const r = (v, n) => `<label><input type="radio" name="jenis" value="${v}" ${t.jenis === v ? 'checked' : ''}><span>${n}</span></label>`;
   const f = buka(`<h2>${utang ? 'Bayar: ' + aman(utang.nama) : (lama ? 'Ubah transaksi ' : 'Catat transaksi ') + NAMA[m].toLowerCase()}</h2>
     <div class="ruas" role="radiogroup" aria-label="Jenis" ${utang || t.utangId || kembar ? 'hidden' : ''}>${r('keluar', 'Keluar')}${r('masuk', 'Masuk')}${r('pindah', 'Pindah')}</div>
@@ -463,6 +470,8 @@ function formTrx(t, utang, m = mode) {
   async f => {
     const jenis = f.jenis.value, item = { id: t.id || idBaru(), jenis, jumlah: bacaNominal(f), tanggal: f.tanggal.value, akun: wajibPilih(f, 'akun'), catatan: f.catatan.value, dibuat: t.dibuat || Date.now() };
     if (jenis === 'pindah') item.akunKe = wajibPilih(f, 'akunKe'); else item.kategori = wajibPilih(f, 'kategori');
+    const luar = bolehSumber() && sumber !== m;
+    if (luar) item.sumber = sumber;
     if (t.utangId) item.utangId = t.utangId;
     if (utang && item.jumlah > sisaUtang(utang)) throw new Error('Kelebihan. Sisanya cuma ' + rp(sisaUtang(utang)));
     const ops = [{ aksi: 'simpan', mode: m, koleksi: 'transaksi', item }];
@@ -477,14 +486,34 @@ function formTrx(t, utang, m = mode) {
     }
     bulan = item.tanggal.slice(0, 7) || bulan;
     await ubah(ops);
-    ingat('money.dompet.' + m, item.akun);
-    toast(sisi ? `Tersimpan di ${NAMA[m]} dan ${NAMA[sisi]}` : 'Tersimpan');
+    ingat('money.dompet.' + (luar ? sumber : m), item.akun);
+    if (bolehSumber()) ingat('money.sumber.' + m, sumber);
+    toast(luar ? `Tersimpan. Saldo ${NAMA[sumber]} dipotong` : sisi ? `Tersimpan di ${NAMA[m]} dan ${NAMA[sisi]}` : 'Tersimpan');
   });
+  // Pindah dana antarbagian dan penurunan nilai selalu dari dompet sendiri; selain itu pengeluaran boleh dibayar bagian lain.
+  const bolehSumber = () => f.jenis.value === 'keluar' && !kembar && !ANTAR[`${m} keluar ${f.kategori.value}`] && f.kategori.value !== 'Penurunan Nilai';
+  const pilihSumber = () => {
+    const w = $('#sumber', f); if (!w) return;
+    const boleh = bolehSumber(), s = boleh ? sumber : m, isi = new Map(saldoDompet(s)), awal = (t.sumber || m) === s && t.akun, pk = awal || ingat('money.dompet.' + s) || DOMPET[s][0];
+    w.innerHTML = `${boleh ? `<label class="isian">Potong saldo dari</label><div class="ruas" role="radiogroup" aria-label="Potong saldo dari">${Object.keys(DOMPET).map(x => `<label><input type="radio" name="sumber" value="${x}" ${x === s ? 'checked' : ''}><span>${NAMA[x]}</span></label>`).join('')}</div>` : ''}
+      <label class="isian">Dompet<select name="akun">${daftarUnik(daftarDompet(s), [pk]).map(x => `<option value="${aman(x)}" ${x === pk ? 'selected' : ''}>${aman(x)} · ${rp(isi.get(x) || 0)}</option>`).join('')}<option value="${BARU}">+ Tambah baru…</option></select></label><p class="kecil redup" id="sisa" aria-live="polite"></p>`;
+    w.querySelectorAll('[name=sumber]').forEach(x => x.onchange = () => { sumber = x.value; pilihSumber(); $(`[name=sumber][value=${sumber}]`, f).focus(); });
+    sisa();
+  };
+  const sisa = () => {
+    const w = $('#sisa', f); if (!w) return;
+    const s = bolehSumber() ? sumber : m, akun = f.akun.value, n = +f.jumlah.value.replace(/\D/g, '');
+    if (s === 'investasi' && db.investasi.aset.some(a => a.nama === akun)) { w.className = 'kecil redup'; w.textContent = `Saldo ${akun} dibaca langsung dari exchange, jadi baru turun setelah lu tarik dananya dari sana.`; return; }
+    const balik = lama && t.jenis === 'keluar' && (t.sumber || m) === s && t.akun === akun ? t.jumlah : 0, jadi = (new Map(saldoDompet(s)).get(akun) || 0) + balik - n;
+    w.className = 'kecil ' + (n && jadi < 0 ? 'lewat' : 'redup');
+    w.textContent = !n || akun === BARU ? '' : `Saldo ${akun} jadi ${rp(jadi)}${jadi < 0 ? ', kurang' : ''}`;
+  };
   let terakhir = null;
   const lawan = () => {
     const kunci = `${m} ${f.jenis.value} ${f.kategori ? f.kategori.value : ''}`, w = $('#lawan', f);
     if (kunci === terakhir) return;
     terakhir = kunci;
+    pilihSumber();
     if (kembar) { w.innerHTML = `<p class="kecil redup">Nyambung ke ${NAMA[t.pasangan.mode]}, dompet ${aman(kembar.akun)}. Nominal dan tanggalnya ikut berubah di sana.</p>`; return; }
     const a = ANTAR[kunci];
     if (!a) { w.innerHTML = ''; return; }
@@ -494,14 +523,16 @@ function formTrx(t, utang, m = mode) {
   const tengah = () => {
     const j = f.jenis.value, dompet = p => opsi(daftarUnik(daftarDompet(m), [p]), p);
     const kat = j === 'pindah' ? '' : daftarKategori(m, j), pk = kat.includes?.(t.kategori) ? t.kategori : kat[0];
-    $('#tengah', f).innerHTML = `<div class="duak">${j === 'pindah'
+    $('#tengah', f).innerHTML = j === 'keluar' ? `<label class="isian">Kategori<select name="kategori">${opsi(kat, pk)}</select></label><div id="sumber"></div>` : `<div class="duak">${j === 'pindah'
       ? `<label class="isian">Dari dompet<select name="akun">${dompet(t.akun)}</select></label><label class="isian">Ke dompet<select name="akunKe">${dompet(t.akunKe || daftarDompet(m).find(x => x !== t.akun))}</select></label>`
       : `<label class="isian">Kategori<select name="kategori">${opsi(kat, pk)}</select></label><label class="isian">Dompet<select name="akun">${dompet(t.akun)}</select></label>`}</div>`;
     if (kembar) f.kategori.disabled = true;
+    terakhir = null;
     lawan();
   };
   f.querySelectorAll('[name=jenis]').forEach(x => x.onchange = tengah);
-  f.addEventListener('change', () => lawan());
+  f.addEventListener('change', () => { lawan(); sisa(); });
+  f.addEventListener('input', () => sisa());
   tengah();
   pasangHapus(f, 'transaksi', t, m);
   f.jumlah.focus();
@@ -598,7 +629,7 @@ const A = {
   csv() {
     // awalan =+-@ dikasih kutip supaya Excel tidak menjalankannya sebagai rumus
     const sel = v => { let s = String(v ?? ''); if (typeof v === 'string' && /^[=+\-@\t]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
-    const l = H.tersaring().map(t => [NAMA[t.m || mode], t.tanggal, t.jenis, t.kategori, t.akun, t.akunKe, t.jumlah, t.catatan]);
+    const l = H.tersaring().map(t => [NAMA[t.m || mode], t.tanggal, t.jenis, t.kategori, t.sumber ? `${t.akun} (${NAMA[t.sumber]})` : t.akun, t.akunKe, t.jumlah, t.catatan]);
     unduh(`money-${mode}-${bulan}.csv`, '\ufeff' + [['Bagian', 'Tanggal', 'Jenis', 'Kategori', 'Dompet', 'Ke dompet', 'Jumlah', 'Catatan'], ...l].map(r => r.map(sel).join(';')).join('\r\n'), 'text/csv');
   },
   async cadangan() { db = await api('data'); unduh(`money-cadangan-${hariIni()}.json`, JSON.stringify(db, null, 1), 'application/json'); },
@@ -629,7 +660,7 @@ document.addEventListener('change', async e => {
     let isi;
     try { isi = JSON.parse(await file.text()); } catch { return toast('File ini bukan cadangan Money'); }
     if (terkunci) return;
-    buka(`<h2>Ganti semua data?</h2><p>Semua catatan sekarang, dari semua bagian, diganti isi <b>${aman(file.name)}</b>. ${HP ? 'Nggak bisa dibatalin, jadi unduh cadangan dulu kalau ragu.' : 'Catatan sekarang dicadangkan dulu di server.'}</p>${kaki(false, 'Ganti data')}`, async () => { const baru = await api('pulihkan', isi); if (terkunci) return; db = baru; gambar(); toast('Data dipulihkan'); });
+    buka(`<h2>Ganti semua data?</h2><p>Semua catatan sekarang, dari semua bagian, diganti isi <b>${aman(file.name)}</b>. ${HP ? 'Nggak bisa dibatalin, jadi unduh cadangan dulu kalau ragu.' : 'Catatan sekarang dicadangkan dulu di server.'}</p>${kaki(false, 'Ganti data')}`, async () => { await cekServer(isi); const baru = await api('pulihkan', isi); if (terkunci) return; db = baru; gambar(); toast('Data dipulihkan'); });
   }
 });
 // Pilihan "+ Tambah baru": ganti select jadi isian teks.

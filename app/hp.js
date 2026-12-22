@@ -2,7 +2,7 @@
 // Khusus aplikasi Android: data disimpan di HP, sinkron ke NAS kalau disambungkan.
 // Di browser biasa file ini tidak melakukan apa-apa.
 if (window.MoneyAndroid) window.buatHP = ({ aman, ubahDb, segarkan }) => {
-  const N = window.MoneyAndroid, { MODE, KOLEKSI, kosong, lengkapi, jalankan, periksaCadangan } = window.Inti, Bursa = window.Bursa;
+  const N = window.MoneyAndroid, { paham, MODE, KOLEKSI, kosong, lengkapi, jalankan, periksaCadangan } = window.Inti, Bursa = window.Bursa;
   const salin = x => JSON.parse(JSON.stringify(x));
 
   // antrian = perubahan yang belum sampai ke NAS
@@ -26,11 +26,15 @@ if (window.MoneyAndroid) window.buatHP = ({ aman, ubahDb, segarkan }) => {
     return { j, cookie: r.cookie };
   }
 
+  async function pastikanPaham(nas, isi) {
+    if (!paham({}, isi) && !paham((await minta(nas, 'status')).j, isi)) throw new Error('Server Money di NAS masih versi lama. Restart project money di Container Manager dulu.');
+  }
   async function putaran() {
     const nas = S.nas;
     try {
       while (S.nas === nas && S.antrian.length) {
         const kirim = S.antrian.slice(0, 50);
+        await pastikanPaham(nas, kirim);
         await minta(nas, 'ubah', { ops: kirim });
         if (S.nas !== nas) return '';
         simpanHP({ ...S, antrian: S.antrian.filter(o => !kirim.includes(o)) });
@@ -120,7 +124,7 @@ if (window.MoneyAndroid) window.buatHP = ({ aman, ubahDb, segarkan }) => {
       }
       if (p === 'pulihkan') {
         const db = periksaCadangan(badan);
-        if (S.nas) { if (berjalan) await berjalan; await minta(S.nas, 'pulihkan', db); }
+        if (S.nas) { if (berjalan) await berjalan; await pastikanPaham(S.nas, db); await minta(S.nas, 'pulihkan', db); }
         simpanHP({ ...S, db, antrian: [] });
         return salin(db);
       }
