@@ -5,6 +5,7 @@ body{--bg:#0f1217;--panel:#171a21;--panel2:#1f232c;--garis:#2a2f3a;--teks:#eef0f
 body[data-mode=pribadi]{--bg:#edf3ee;--panel:#fff;--panel2:#f3f7f3;--garis:#d8e2da;--teks:#17251d;--redup:#56665c;--aksen:#1c6b49;--aksen-isi:#1c6b49;--di-aksen:#fff;--lembut:#dcebe1;--masuk:#257de0;--keluar:#f47230;--bahaya:#b3261e;--r:20px;color-scheme:light}
 
 *{box-sizing:border-box}
+html{-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--teks);font:15px/1.5 Jakarta,system-ui,sans-serif;transition:background-color .25s,color .25s}
 h1,h2,p{margin:0}
@@ -22,7 +23,9 @@ button{cursor:pointer;background:none;border:0;padding:0}
 .kerangka{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
 .sisi{border-right:1px solid var(--garis);padding:22px 16px;display:flex;flex-direction:column;gap:22px;position:sticky;top:0;height:100vh}
 .merek{display:flex;align-items:center;gap:10px;font-weight:750;font-size:18px;letter-spacing:-.02em;padding:0 6px}
-.merek img{width:30px;height:30px;border-radius:8px}
+.merek img{width:36px;height:36px;border-radius:8px}
+.merek span{line-height:1.1}
+.merek small{display:block;font-size:11px;font-weight:600;letter-spacing:0;color:var(--redup)}
 .saklar{display:grid;grid-template-columns:1fr 1fr;position:relative;background:var(--panel2);border:1px solid var(--garis);border-radius:999px;padding:3px}
 .saklar::before{content:"";position:absolute;inset:3px 50% 3px 3px;border-radius:999px;background:var(--aksen-isi);transition:transform .25s cubic-bezier(.2,.8,.2,1)}
 body[data-mode=pribadi] .saklar::before{transform:translateX(100%)}
@@ -110,6 +113,12 @@ button.baris:hover{background:var(--panel2)}
 .grafik svg{display:block;width:100%;height:auto;overflow:visible}
 .grafik text{fill:var(--redup);font-size:12px}
 .grafik .kis{stroke:var(--garis)}
+.grafik .nol{stroke:var(--redup)}
+.titik{outline:0}
+.titik line{stroke:var(--redup);opacity:0}
+.titik:hover line,.titik:focus line{opacity:1}
+.legenda i.grs{height:3px;width:16px;vertical-align:middle}
+.legenda i.pts{background:repeating-linear-gradient(90deg,var(--redup) 0 3px,transparent 3px 6px)}
 .grafik .kena{fill:transparent}
 .grafik .kena:hover,.grafik .kena:focus{fill:var(--teks);fill-opacity:.05;outline:0}
 #tip{position:fixed;z-index:50;pointer-events:none;background:var(--panel2);border:1px solid var(--garis);border-radius:10px;padding:9px 12px;font-size:13px;box-shadow:0 8px 24px #0005;white-space:pre-line}
@@ -155,7 +164,7 @@ dialog h2{font-size:18px}
 
 .pintu{min-height:100vh;display:grid;place-items:center;padding:20px}
 .pintu form{width:min(380px,100%);display:grid;gap:16px}
-.pintu img{width:52px}
+.pintu img{border-radius:14px;width:60px}
 .atur{display:grid;gap:16px;max-width:640px}
 .atur .kotak p{color:var(--redup);margin:4px 0 14px}
 .atur .kaki{flex-wrap:wrap}

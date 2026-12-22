@@ -1,0 +1,303 @@
+package id.jadilebihfit.money;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.print.PrintAttributes;
+import android.print.PrintManager;
+import android.util.AtomicFile;
+import android.util.Log;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.Toast;
+import android.window.OnBackInvokedDispatcher;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONObject;
+
+/** Menampilkan app/ dari dalam APK, plus jembatan untuk simpan data, jaringan, file, dan cetak. */
+public class MainActivity extends Activity {
+    private static final String HOST = "money.local";
+    private static final int PILIH_FILE = 1, SIMPAN_FILE = 2;
+    private static final String CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'";
+
+    private WebView web;
+    private FrameLayout akar;
+    private AtomicFile berkas;
+    private ValueCallback<Uri[]> tungguFile;
+    private String isiSimpan;
+    private final ExecutorService kerja = Executors.newSingleThreadExecutor();
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        berkas = new AtomicFile(new File(getFilesDir(), "money.json"));
+        akar = new FrameLayout(this);
+        akar.setBackgroundColor(getColor(R.color.latar));
+        web = new WebView(this);
+        web.setBackgroundColor(Color.TRANSPARENT);
+        akar.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(akar);
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            akar.setOnApplyWindowInsetsListener((v, i) -> {
+                android.graphics.Insets s = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                v.setPadding(s.left, s.top, s.right, s.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::kembali);
+        }
+
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                return sajikan(r.getUrl());
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                return !HOST.equals(r.getUrl().getHost()); // halaman luar tidak pernah dibuka di sini
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (tungguFile != null) tungguFile.onReceiveValue(null);
+                tungguFile = cb;
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                if (!buka(i, PILIH_FILE)) {
+                    tungguFile = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+        web.addJavascriptInterface(new Jembatan(), "MoneyAndroid");
+        web.loadUrl("https://" + HOST + "/index.html");
+    }
+
+    @Override
+    protected void onDestroy() {
+        kerja.shutdown();
+        akar.removeView(web);
+        web.destroy();
+        super.onDestroy();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        kembali();
+    }
+
+    private void kembali() {
+        web.evaluateJavascript("!!(window.tombolKembali && tombolKembali())", r -> {
+            if (!"true".equals(r)) moveTaskToBack(true);
+        });
+    }
+
+    private static final Map<String, String> TIPE = new HashMap<>();
+    static {
+        TIPE.put("html", "text/html");
+        TIPE.put("js", "text/javascript");
+        TIPE.put("css", "text/css");
+        TIPE.put("svg", "image/svg+xml");
+        TIPE.put("png", "image/png");
+        TIPE.put("woff2", "font/woff2");
+        TIPE.put("webmanifest", "application/manifest+json");
+    }
+
+    private WebResourceResponse sajikan(Uri u) {
+        Map<String, String> kepala = new HashMap<>();
+        kepala.put("Content-Security-Policy", CSP);
+        String p = u.getPath() == null ? "" : u.getPath();
+        String tipe = TIPE.get(p.substring(p.lastIndexOf('.') + 1));
+        if (HOST.equals(u.getHost()) && tipe != null) {
+            try {
+                return new WebResourceResponse(tipe, "utf-8", 200, "OK", kepala, getAssets().open("app" + p));
+            } catch (IOException e) {
+                Log.w("Money", "Aset tidak ada: " + p);
+            }
+        }
+        return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", kepala, new ByteArrayInputStream(new byte[0]));
+    }
+
+    private boolean buka(Intent i, int kode) {
+        try {
+            startActivityForResult(i, kode);
+            return true;
+        } catch (ActivityNotFoundException e) {
+            pesan("Aplikasi pengelola file nggak ada di HP ini");
+            return false;
+        }
+    }
+
+    private void pesan(String s) {
+        Toast.makeText(this, s, Toast.LENGTH_LONG).show();
+    }
+
+    @Override
+    protected void onActivityResult(int kode, int hasil, Intent data) {
+        Uri u = hasil == RESULT_OK && data != null ? data.getData() : null;
+        if (kode == PILIH_FILE && tungguFile != null) {
+            tungguFile.onReceiveValue(u == null ? null : new Uri[] {u});
+            tungguFile = null;
+        } else if (kode == SIMPAN_FILE) {
+            String isi = isiSimpan;
+            isiSimpan = null;
+            if (u == null || isi == null) return;
+            kerja.execute(() -> {
+                String m = "File tersimpan";
+                try (OutputStream o = getContentResolver().openOutputStream(u, "wt")) {
+                    o.write(isi.getBytes(StandardCharsets.UTF_8));
+                } catch (Exception e) {
+                    Log.e("Money", "simpan file", e);
+                    m = "Gagal menyimpan file";
+                }
+                String akhir = m;
+                runOnUiThread(() -> pesan(akhir));
+            });
+        }
+    }
+
+    private static byte[] habiskan(InputStream in) throws IOException {
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        byte[] b = new byte[16384];
+        for (int n; (n = in.read(b)) > 0; ) o.write(b, 0, n);
+        return o.toByteArray();
+    }
+
+    private void minta(int id, String metode, String url, String cookie, String badan) {
+        int kode = 0;
+        String set = "", isi = "";
+        HttpURLConnection c = null;
+        try {
+            URL u = new URL(url);
+            if (!u.getProtocol().matches("https?")) throw new IOException("protokol");
+            c = (HttpURLConnection) u.openConnection();
+            c.setConnectTimeout(6000);
+            c.setReadTimeout(15000);
+            c.setInstanceFollowRedirects(false);
+            c.setRequestMethod(metode);
+            if (!cookie.isEmpty()) c.setRequestProperty("Cookie", cookie);
+            if ("POST".equals(metode)) {
+                c.setDoOutput(true);
+                c.setRequestProperty("Content-Type", "application/json");
+                try (OutputStream o = c.getOutputStream()) {
+                    o.write(badan.getBytes(StandardCharsets.UTF_8));
+                }
+            }
+            int k = c.getResponseCode();
+            InputStream in = k >= 400 ? c.getErrorStream() : c.getInputStream();
+            if (in != null) isi = new String(habiskan(in), StandardCharsets.UTF_8);
+            if (c.getHeaderField("Set-Cookie") != null) set = c.getHeaderField("Set-Cookie");
+            kode = k;
+        } catch (Exception e) {
+            Log.w("Money", "jaringan: " + e);
+        } finally {
+            if (c != null) c.disconnect();
+        }
+        String js = "balasanHP(" + id + "," + kode + "," + JSONObject.quote(set) + "," + JSONObject.quote(isi) + ")";
+        runOnUiThread(() -> {
+            if (!isDestroyed()) web.evaluateJavascript(js, null);
+        });
+    }
+
+    /** Dipanggil dari app/hp.js. */
+    private class Jembatan {
+        @JavascriptInterface
+        public String baca() throws IOException {
+            try {
+                return new String(berkas.readFully(), StandardCharsets.UTF_8);
+            } catch (FileNotFoundException e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public boolean tulis(String isi) {
+            FileOutputStream o = null;
+            try {
+                o = berkas.startWrite();
+                o.write(isi.getBytes(StandardCharsets.UTF_8));
+                berkas.finishWrite(o);
+                return true;
+            } catch (IOException e) {
+                Log.e("Money", "tulis data", e);
+                if (o != null) berkas.failWrite(o);
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public void http(int id, String metode, String url, String cookie, String badan) {
+            kerja.execute(() -> minta(id, metode, url, cookie, badan));
+        }
+
+        @JavascriptInterface
+        public void simpan(String nama, String isi, String tipe) {
+            runOnUiThread(() -> {
+                isiSimpan = isi;
+                buka(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(tipe).putExtra(Intent.EXTRA_TITLE, nama), SIMPAN_FILE);
+            });
+        }
+
+        @JavascriptInterface
+        public void cetak() {
+            runOnUiThread(() -> ((PrintManager) getSystemService(Context.PRINT_SERVICE)).print("Money - Laba Rugi", web.createPrintDocumentAdapter("Money"), new PrintAttributes.Builder().build()));
+        }
+
+        @JavascriptInterface
+        @SuppressWarnings("deprecation")
+        public void warna(String hex, boolean terang) {
+            runOnUiThread(() -> {
+                int w = Color.parseColor(hex);
+                akar.setBackgroundColor(w);
+                getWindow().setStatusBarColor(w);
+                getWindow().setNavigationBarColor(w);
+                if (Build.VERSION.SDK_INT >= 30) {
+                    int k = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    getWindow().getInsetsController().setSystemBarsAppearance(terang ? k : 0, k);
+                } else {
+                    getWindow().getDecorView().setSystemUiVisibility(terang ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+                }
+            });
+        }
+    }
+}

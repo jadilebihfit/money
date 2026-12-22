@@ -2,7 +2,7 @@
   "name": "money",
   "version": "1.0.0",
   "private": true,
-  "description": "Pencatatan keuangan bisnis dan pribadi",
+  "description": "DarDerDor Money: pencatatan keuangan bisnis dan pribadi",
   "scripts": { "start": "node server.js", "test": "node --test tes/server.test.js" },
   "engines": { "node": ">=18" }
 }

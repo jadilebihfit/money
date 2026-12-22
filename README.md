@@ -1,4 +1,6 @@
-# Money
+<img src="app/icon-180.png" width="90" alt="">
+
+# DarDerDor Money
 
 Aplikasi pencatatan keuangan dengan dua mode yang datanya terpisah: **Bisnis** dan **Pribadi**. Ganti mode lewat toggle di atas.
 
@@ -7,7 +9,15 @@ Aplikasi pencatatan keuangan dengan dua mode yang datanya terpisah: **Bisnis** d
 - "Tarik Pribadi" di Bisnis bisa langsung tercatat sebagai uang masuk di Pribadi.
 - Dikunci password, bisa dibuka dari HP dan PC, ada cadangan harian otomatis.
 
-## Menjalankan
+## Aplikasi Android
+
+Unduh [rilis/money.apk](rilis/money.apk) di HP, buka, lalu izinkan pemasangan dari sumber ini. Butuh Android 8 ke atas.
+
+Catatan disimpan di HP dan bisa dipakai tanpa internet. Kalau mau sama dengan PC, buka Pengaturan > Sambungkan ke NAS. Perubahan yang dicatat di luar jangkauan NAS dikirim otomatis begitu tersambung lagi.
+
+Bangun ulang: naikkan `VERSI` di `android/bangun.js`, lalu `node android/bangun.js` (JDK 17+, Android SDK platform 36). Kunci tanda tangan ada di `rahasia/`, tidak ikut repo. **Cadangkan**: kalau hilang, pembaruan tidak bisa dipasang di atas versi lama.
+
+## Server di PC atau NAS
 
 Butuh Node 18+, tanpa `npm install`.
 
