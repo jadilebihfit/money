@@ -1,0 +1,13 @@
+services:
+  money:
+    image: node:22-alpine
+    container_name: money
+    working_dir: /app
+    command: ["node", "server.js"]
+    ports:
+      - "4326:4326"
+    volumes:
+      - "/volume1/homes/TimACRE_AMARK/money:/app"
+    environment:
+      - TZ=Asia/Jakarta
+    restart: unless-stopped
