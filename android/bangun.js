@@ -22,7 +22,7 @@ if (!fs.existsSync(KUNCI)) {
   jalan(java('keytool'), '-genkeypair', '-keystore', KUNCI, '-storepass:file', SANDI, '-alias', 'money', '-keyalg', 'RSA', '-keysize', '4096', '-validity', '18250', '-dname', 'CN=Money');
 }
 try {
-  fs.cpSync(path.join(AKAR, 'app'), j('assets', 'app'), { recursive: true });
+  fs.cpSync(path.join(AKAR, 'app'), j('assets', 'app'), { recursive: true, filter: f => !f.endsWith('Thumbs.db') });
   fs.mkdirSync(j('kelas')); fs.mkdirSync(j('dex'));
   jalan(path.join(BT, 'aapt2'), 'compile', '--dir', path.join(__dirname, 'res'), '-o', j('res.zip'));
   jalan(path.join(BT, 'aapt2'), 'link', '-o', j('a.apk'), '-I', JAR, '--manifest', path.join(__dirname, 'AndroidManifest.xml'), '--java', j('gen'),
